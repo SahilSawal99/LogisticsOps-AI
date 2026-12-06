@@ -1,4 +1,4 @@
-# Logistics AI Triage Agent
+# Logistics AI Agent
 
 Production-grade AI Customer Support & Logistics Triage Agent with modern 2027 Agentic UX patterns.
 
