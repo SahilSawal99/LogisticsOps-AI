@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #171a1f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2d333b;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #404854;
+}
+
+.agent-card {
+  background: linear-gradient(135deg, rgba(30, 34, 42, 0.95), rgba(23, 26, 31, 0.95));
+  border: 1px solid rgba(45, 51, 59, 0.8);
+  backdrop-filter: blur(12px);
+}
+
+.stream-item {
+  animation: streamIn 0.3s ease-out forwards;
+}
+
+@keyframes streamIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tool-running {
+  background: linear-gradient(90deg, rgba(88, 166, 255, 0.1), rgba(88, 166, 255, 0.05));
+  border-left: 2px solid #58a6ff;
+}
+
+.tool-completed {
+  background: linear-gradient(90deg, rgba(63, 185, 80, 0.1), rgba(63, 185, 80, 0.03));
+  border-left: 2px solid #3fb950;
+}
+
+.approval-gate {
+  background: linear-gradient(135deg, rgba(210, 153, 34, 0.08), rgba(210, 153, 34, 0.03));
+  border: 1px solid rgba(210, 153, 34, 0.3);
+}
