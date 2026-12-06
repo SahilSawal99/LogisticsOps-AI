@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
-  Terminal, ShieldAlert, Cpu, CheckCircle2, AlertTriangle, 
-  Clock, Mail, Package, ChevronDown, ChevronRight, Play, 
-  RotateCcw, Sparkles, Send, FileText, BarChart3, Database, 
-  Layers, Search, UserCheck, ArrowRight, ExternalLink, Zap,
-  Bot, RefreshCw, MessageSquare, Filter, HelpCircle
+  Cpu, CheckCircle2, AlertTriangle, 
+  Clock, ChevronDown, ChevronRight, Play, 
+  Sparkles, Send, FileText, BarChart3, Database, 
+  ArrowRight, Zap,
+  Bot, RefreshCw, MessageSquare, Filter
 } from 'lucide-react';
 
 const MESSY_DATASET = [
@@ -20,8 +20,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [apiKey, setApiKey] = useState('');
   
-  const [complaints, setComplaints] = useState(MESSY_DATASET);
-  const [selectedTicket, setSelectedTicket] = useState<any>(null);
+  const [complaints] = useState(MESSY_DATASET);
+  const [, setSelectedTicket] = useState<any>(null);
   const [isProcessingBatch, setIsProcessingBatch] = useState(false);
   const [processedCount, setProcessedCount] = useState(482);
   const [resolvedRate, setResolvedRate] = useState(48.5);
@@ -162,8 +162,11 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
-      setMessages(prev => [...prev, botMsg]);
-      setExpandedThoughts(prev => ({ ...prev, [prev.length || 0]: true }));
+      setMessages(prev => {
+        const botIndex = prev.length;
+        setExpandedThoughts(expanded => ({ ...expanded, [botIndex]: true }));
+        return [...prev, botMsg];
+      });
 
     } catch (err) {
       console.error(err);
