@@ -31,7 +31,10 @@ def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)
 
 
-CONFIGURED = {"api_keys": "deadbeef:ops:admin", "cors_origins": "https://ops.example"}
+# A valid entry: 64 hex characters, a name, a role. This was "deadbeef", which
+# the real app would refuse at startup; validate_runtime() did not parse keys
+# then, so it went unnoticed until it did.
+CONFIGURED = {"api_keys": "d" * 64 + ":ops:admin", "cors_origins": "https://ops.example"}
 
 
 # --- the shape of the setting ----------------------------------------- #
@@ -267,6 +270,103 @@ def test_the_app_boots_in_production_with_only_a_generated_key(monkeypatch) -> N
         assert client.get(
             "/api/tickets?limit=1", headers={"X-API-Key": GENERATED}
         ).status_code == 200
+
+    db.reset_for_tests()
+    get_settings.cache_clear()
+
+
+# --- an API_KEYS value that parses to no keys -------------------------- #
+#
+# Found in code review: the startup check asked whether API_KEYS was a
+# non-empty *string*, while the request check handed out anonymous admin
+# whenever it parsed to no *keys*. These values sat in the gap, so production
+# started, and then every caller was admin.
+
+EMPTY_PARSING = ["API_KEYS=", '""', "''", ",", " , , ", "API_KEYS=\"\""]
+
+
+@pytest.mark.parametrize("raw", EMPTY_PARSING)
+def test_an_empty_parsing_key_list_does_not_count_as_configured(raw) -> None:
+    s = settings(api_keys=raw, operator_key="")
+    assert s.api_key_principals == {}
+    assert s.auth_configured is False
+
+
+@pytest.mark.parametrize("raw", EMPTY_PARSING)
+def test_production_refuses_an_empty_parsing_key_list(raw) -> None:
+    problems = settings(
+        api_keys=raw, operator_key="", cors_origins="https://ops.example"
+    ).validate_runtime()
+    assert any("API_KEYS and OPERATOR_KEY are both empty" in p for p in problems)
+
+
+def test_a_malformed_entry_is_a_collected_problem_not_a_traceback() -> None:
+    secret = "lta_this-is-the-secret-pasted-where-the-digest-goes"
+    problems = settings(
+        api_keys=f"{secret}:dana:admin", operator_key="", cors_origins="https://ops.example"
+    ).validate_runtime()
+    assert any("API_KEYS has a malformed entry" in p for p in problems)
+    for p in problems:
+        assert secret not in p
+
+
+@pytest.mark.parametrize("raw", ["API_KEYS=", ","])
+def test_requests_fail_closed_if_an_empty_key_list_reaches_production(raw, monkeypatch) -> None:
+    """
+    The second layer, on its own. Startup validation is bypassed here on
+    purpose -- the point is that the request check must not hand out admin
+    even if a bad configuration gets past startup by some future route.
+    """
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.auth import current_principal
+
+    s = settings(app_mode="production", api_keys=raw, operator_key="", debug=False)
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(current_principal(None, None, s))
+    assert caught.value.status_code == 503
+
+
+def test_debug_does_not_open_production_at_request_time() -> None:
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.auth import current_principal
+
+    s = settings(app_mode="production", api_keys="", operator_key="", debug=True)
+    with pytest.raises(HTTPException):
+        asyncio.run(current_principal(None, None, s))
+
+
+def test_development_with_no_keys_is_still_open() -> None:
+    """The convenience this layer keeps, so local runs are unchanged."""
+    import asyncio
+
+    from app.auth import ANONYMOUS, current_principal
+
+    s = settings(app_mode="test", api_keys="", operator_key="", debug=True)
+    assert asyncio.run(current_principal(None, None, s)) is ANONYMOUS
+
+
+def test_the_app_refuses_to_boot_with_an_empty_parsing_key_list(monkeypatch) -> None:
+    """Drive the real lifespan with exactly the value that used to slip through."""
+    from app import db
+
+    monkeypatch.setenv("APP_MODE", "production")
+    monkeypatch.setenv("API_KEYS", "API_KEYS=")
+    monkeypatch.setenv("OPERATOR_KEY", "")
+    monkeypatch.setenv("DEBUG", "false")
+    monkeypatch.setenv("CORS_ORIGINS", "https://ops.example")
+    get_settings.cache_clear()
+    db.reset_for_tests()
+    import app.main as main
+
+    with pytest.raises(RuntimeError, match="API_KEYS and OPERATOR_KEY are both empty"):
+        with TestClient(main.app):
+            pass
 
     db.reset_for_tests()
     get_settings.cache_clear()

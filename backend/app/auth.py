@@ -179,7 +179,17 @@ async def current_principal(
     principals = settings.api_key_principals
 
     if not principals:
-        return ANONYMOUS
+        # Open access is a development convenience, and only that. Startup
+        # already refuses an unauthenticated production config, but this is
+        # the line that actually hands out admin, so it checks for itself:
+        # a configuration that slips past startup -- as an empty-parsing
+        # API_KEYS did -- must fail closed here, not open.
+        if settings.debug and not settings.is_production:
+            return ANONYMOUS
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication is not configured on this server.",
+        )
 
     secret = _credential(authorization, x_api_key)
     if not secret:
