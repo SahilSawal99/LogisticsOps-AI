@@ -93,6 +93,10 @@ implemented yet and is reported as such, not as a default that does nothing.
 | `SESSION_TTL_MINUTES` | `30` | customer session expiry | **config only — Phase 2** |
 | `OTP_MAX_ATTEMPTS` | `5` | wrong codes before lockout | **config only — Phase 2** |
 | `LLM_CLASSIFY_ON_STARTUP` | `false` | let the startup re-triage ask the model about tickets the rules cannot place | enforced. Was effectively on, and spent the whole free model allowance on every boot |
+| `CHAT_RATE_GLOBAL_PER_MINUTE` | `60` | customer chat messages per minute, across everyone | enforced; counted from stored messages, so it survives restarts and cannot be dodged by forging an address |
+| `CHAT_RATE_GLOBAL_PER_DAY` | `2000` | the same, per day | enforced, as above |
+| `CHAT_RATE_PER_CLIENT_PER_MINUTE` | `8` | per visitor, so one caller cannot use up the shared limit | enforced, best effort: a caller who reaches the backend directly can forge their address. They still meet the global limits |
+| `TRUSTED_PROXY_HOPS` | `1` | proxies in front that append to `X-Forwarded-For` | `render.yaml` sets `2` (Netlify, then Render) |
 
 The ticket names `BATCH_TOKEN_BUDGET`; it is `BATCH_TOKEN_BUDGET_USD` here
 because the existing cost ledger counts dollars, and a budget in tokens would

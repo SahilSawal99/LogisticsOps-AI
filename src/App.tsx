@@ -7,7 +7,7 @@ import {
   Bot, RefreshCw, MessageSquare, Filter
 } from 'lucide-react';
 import AgentMessage from './AgentMessage';
-import { AWAKE_FOR_MS, WAKE_DEADLINE_MS, isProxyUnavailable, waitUntilAwake } from './backend';
+import { AWAKE_FOR_MS, BusyError, WAKE_DEADLINE_MS, busyMessage, isProxyUnavailable, waitUntilAwake } from './backend';
 
 /**
  * Where the agent lives.
@@ -213,6 +213,12 @@ export default function App() {
         res = await send();
       }
 
+      // Busy, not broken: the backend rate-limits the public chat. Said as
+      // such, with when to come back, rather than "could not be reached".
+      if (res.status === 429) {
+        const retry = Number(res.headers.get('Retry-After'));
+        throw new BusyError(Number.isFinite(retry) ? retry : null);
+      }
       if (!res.ok) {
         throw new Error(`The service answered ${res.status}.`);
       }
@@ -258,7 +264,9 @@ export default function App() {
       // No invented outcome. The page says what failed and offers to try
       // again; it never fills the gap with a result.
       const reason =
-        err instanceof BackendUnavailable && err.kind === 'unreachable'
+        err instanceof BusyError
+          ? busyMessage(err.retryAfterSeconds)
+          : err instanceof BackendUnavailable && err.kind === 'unreachable'
           ? `The service did not start within ${WAKE_DEADLINE_MS / 1000} seconds.`
           : err instanceof DOMException && err.name === 'TimeoutError'
             ? 'The service did not answer within 15 seconds.'

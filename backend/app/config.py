@@ -252,6 +252,17 @@ class Settings(BaseSettings):
     chat_history_turns: int = 8
     chat_max_message_chars: int = 4000
 
+    # Rate limits on the public chat. See app/ratelimit.py for why there are
+    # two layers. The global ones are counted from stored messages, so they
+    # hold across restarts; 0 switches a limit off.
+    chat_rate_global_per_minute: int = 60
+    chat_rate_global_per_day: int = 2000
+    chat_rate_per_client_per_minute: int = 8
+    # How many proxies sit in front of this service and append to
+    # X-Forwarded-For. 2 for the public site (Netlify, then Render's router);
+    # 1 behind a single proxy such as the compose stack's nginx.
+    trusted_proxy_hops: int = 1
+
     # --- Agent policy -------------------------------------------------------
     # Any remedy above this value, in the customer's own currency, goes to a human.
     max_auto_approval_value: float = 50.0

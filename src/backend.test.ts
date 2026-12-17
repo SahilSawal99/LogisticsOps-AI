@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { isProxyUnavailable, waitUntilAwake } from './backend';
+import { busyMessage, isProxyUnavailable, waitUntilAwake } from './backend';
 
 /** A fake clock that advances only when the code under test sleeps. */
 function clock() {
@@ -137,5 +137,28 @@ describe('isProxyUnavailable', () => {
     // 500 in particular: the backend received the message and failed on it,
     // so sending it again could record it twice.
     expect(isProxyUnavailable(status)).toBe(false);
+  });
+});
+
+describe('busyMessage', () => {
+  it.each([
+    [null, 'in a minute'],
+    [30, 'in a minute'],
+    [60, 'in a minute'],
+    [600, 'in about 10 minutes'],
+    [3600, 'later today'],
+  ])('Retry-After %s says "%s"', (seconds, when) => {
+    expect(busyMessage(seconds as number | null)).toContain(when);
+  });
+
+  it('never says the service could not be reached', () => {
+    // It was reached, and it said no.
+    expect(busyMessage(60)).not.toContain('could not be reached');
+  });
+
+  it('treats 429 as "do not resend blind"', () => {
+    // A 429 is an answer from the backend, not a proxy failure: the message
+    // was received and refused, so it must not be retried automatically.
+    expect(isProxyUnavailable(429)).toBe(false);
   });
 });
