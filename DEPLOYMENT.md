@@ -48,14 +48,11 @@ repository and, where it could be, checked locally.
    Mailgun. An unconfigured provider answers 503 rather than accepting
    traffic it cannot verify.
 
-5. **One manual fix.** Render hands out a `postgresql://…` URL and this app
-   uses the asyncpg driver, so edit `DATABASE_URL` on the service to read:
-
-   ```text
-   postgresql+asyncpg://…the rest unchanged…
-   ```
-
-   Without the `+asyncpg` the app will not start, and the log will say so.
+5. Nothing to edit in `DATABASE_URL`. Render supplies `postgresql://…`, and
+   the app rewrites it to the async driver itself (an earlier version of this
+   guide asked for a manual edit; missing it crashed the service at boot with
+   `No module named 'psycopg'`). The service also listens on the `$PORT`
+   Render assigns.
 
 6. Deploy. First boot runs `alembic upgrade head`, loads the 2,000-row export
    and triages it, which takes about a minute. Then:
@@ -76,11 +73,14 @@ RuntimeError: This configuration must not run:
 
 Each line names the variable and what to set it to. None prints a secret.
 
-> The free tier sleeps after 15 minutes idle, so the first request after a
-> quiet spell takes ~30 seconds — longer than the public app's 15-second
-> timeout, so the first chat message after a quiet spell will report the
-> service as unreachable. It is also deleted after 90 days. Fine for a demo;
-> not fine for anything holding real approval decisions.
+> The free tier sleeps after 15 minutes idle and takes a while to wake. The
+> public app handles that: it starts waking the backend as soon as the page
+> opens, and if a message is sent while it is still asleep the chat says
+> "Starting the service up…" and waits up to 90 seconds before sending —
+> once, so the message is never recorded twice. The app itself is live about
+> two seconds after its container starts; the rest is Render. The free
+> Postgres is deleted after 90 days. Fine for a demo; not fine for anything
+> holding real approval decisions.
 
 ---
 

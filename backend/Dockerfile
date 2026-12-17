@@ -82,11 +82,17 @@ EXPOSE 8000
 # is the intended behaviour: the service still answers. Only an unreachable
 # *service* should fail this.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD curl -fsS http://localhost:8000/api/health || exit 1
+    CMD curl -fsS "http://localhost:${PORT:-8000}/api/health" || exit 1
 
 # One worker on purpose. The LLM cost ledger, the circuit breaker and the
 # metrics on /api/metrics are per-process, so a second worker would report
 # half the numbers and trip its breaker separately. Scale by running more
 # containers only once those are in shared storage; the README says so too.
+#
+# The port comes from $PORT when the platform sets one. Render does (10000 by
+# default) and routes traffic only to the port it announced; a hardcoded 8000
+# relied on its port auto-detection guessing right. Locally and under compose
+# nothing sets PORT, and it stays 8000. The expansion happens in
+# entrypoint.sh, because an exec-form CMD never sees a shell.
 ENTRYPOINT ["./entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "__PORT__", "--workers", "1"]

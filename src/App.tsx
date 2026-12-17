@@ -7,6 +7,7 @@ import {
   Bot, RefreshCw, MessageSquare, Filter
 } from 'lucide-react';
 import AgentMessage from './AgentMessage';
+import { AWAKE_FOR_MS, WAKE_DEADLINE_MS, isProxyUnavailable, waitUntilAwake } from './backend';
 
 /**
  * Where the agent lives.
@@ -18,8 +19,19 @@ import AgentMessage from './AgentMessage';
  */
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 
-/** LOG-001: REQUEST_TIMEOUT_SECONDS. A free-tier backend may be cold. */
+/**
+ * LOG-001: REQUEST_TIMEOUT_SECONDS. For the chat request itself, which is only
+ * sent once the backend is known to be awake; waking it is bounded separately
+ * by WAKE_DEADLINE_MS in src/backend.ts.
+ */
 const REQUEST_TIMEOUT_MS = 15_000;
+
+/** The backend could not be woken, so the message was never sent. */
+class BackendUnavailable extends Error {
+  constructor(readonly kind: 'not_configured' | 'unreachable') {
+    super(kind);
+  }
+}
 
 /** The shape /api/chat returns. Mirrors ChatResponse in backend/app/schemas.py. */
 type ChatResponse = {
@@ -73,6 +85,22 @@ export default function App() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   // The last message that failed, so it can be retried without retyping.
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
+  // When the backend last answered, so a warm one is not re-checked before
+  // every message. `null` until the first successful check.
+  const awakeAt = useRef<number | null>(null);
+  // Shown in the typing bubble while the backend wakes, so a wait of half a
+  // minute reads as "starting up" rather than as a hang.
+  const [waitingNote, setWaitingNote] = useState<string | null>(null);
+
+  // Start waking the backend as soon as the page opens. A free-tier backend
+  // sleeps when idle; waking it while the visitor reads the page means the
+  // first message usually finds it already up. Silent: nothing is shown
+  // unless a message is actually waiting on it.
+  useEffect(() => {
+    waitUntilAwake(API_BASE).then((result) => {
+      if (result === 'awake') awakeAt.current = Date.now();
+    });
+  }, []);
   
   const [complaints] = useState(MESSY_DATASET);
   const [, setSelectedTicket] = useState<any>(null);
@@ -145,20 +173,50 @@ export default function App() {
       // things had happened. A reply claiming an action nobody took is worse
       // than no reply, so there is no simulated branch any more: if the
       // service cannot be reached the page says so.
-      const res = await fetch(`${API_BASE}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          conversation_id: conversationId ?? undefined,
-        }),
-        // The backend may be cold-starting on a free tier.
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      // Wake first, send second. The chat request is sent once, to a backend
+      // known to be up; it is never retried blind, because a request that
+      // timed out may still have arrived and a retry would record the
+      // customer's message twice. See src/backend.ts.
+      const ensureAwake = async () => {
+        if (awakeAt.current && Date.now() - awakeAt.current < AWAKE_FOR_MS) return;
+        const woke = await waitUntilAwake(API_BASE, {
+          onWaiting: () =>
+            setWaitingNote('Starting the service up. The first message after a quiet spell can take up to a minute...'),
+        });
+        setWaitingNote(null);
+        if (woke === 'not_configured') throw new BackendUnavailable('not_configured');
+        if (woke === 'unreachable') throw new BackendUnavailable('unreachable');
+        awakeAt.current = Date.now();
+      };
+
+      const send = () =>
+        fetch(`${API_BASE}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: text,
+            conversation_id: conversationId ?? undefined,
+          }),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+
+      await ensureAwake();
+      let res = await send();
+
+      // The one retry that is safe. 502, 503 and 504 come from the proxy when
+      // it could not reach the backend at all -- typically because it went
+      // back to sleep while this tab sat open -- so the message never
+      // arrived and sending it again cannot duplicate it.
+      if (isProxyUnavailable(res.status)) {
+        awakeAt.current = null;
+        await ensureAwake();
+        res = await send();
+      }
 
       if (!res.ok) {
         throw new Error(`The service answered ${res.status}.`);
       }
+      awakeAt.current = Date.now();
 
       const data: ChatResponse = await res.json();
       setConversationId(data.conversation_id);
@@ -200,9 +258,11 @@ export default function App() {
       // No invented outcome. The page says what failed and offers to try
       // again; it never fills the gap with a result.
       const reason =
-        err instanceof DOMException && err.name === 'TimeoutError'
-          ? 'The service did not answer within 15 seconds.'
-          : 'The service could not be reached.';
+        err instanceof BackendUnavailable && err.kind === 'unreachable'
+          ? `The service did not start within ${WAKE_DEADLINE_MS / 1000} seconds.`
+          : err instanceof DOMException && err.name === 'TimeoutError'
+            ? 'The service did not answer within 15 seconds.'
+            : 'The service could not be reached.';
       setFailedMessage(text);
       setMessages(prev => [...prev, {
         id: Date.now(),
@@ -212,6 +272,7 @@ export default function App() {
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }]);
     } finally {
+      setWaitingNote(null);
       setIsTyping(false);
     }
   };
@@ -525,7 +586,7 @@ export default function App() {
                     </div>
                     <div className="flex items-center space-x-1.5 bg-[#1e1e1e] px-3 py-2 rounded-xl border border-[#2a2a2a]">
                       <span className="w-2 h-2 bg-amber-500 rounded-full animate-ping" />
-                      <span>Agent reasoning and querying order database...</span>
+                      <span>{waitingNote ?? 'Agent reasoning and querying order database...'}</span>
                     </div>
                   </div>
                 )}
