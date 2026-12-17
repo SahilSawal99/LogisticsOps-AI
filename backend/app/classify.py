@@ -248,7 +248,46 @@ SEVERITY_SIGNALS: list[tuple[re.Pattern[str], float, str]] = [
     (_p(r"\b(never again|last time|cancel my account|close my account|taking my business)\b"), 0.28, "churn threat"),
     (_p(r"\b(lawyer|solicitor|legal|small claims|trading standards|ombudsman|chargeback)\b"), 0.35, "legal or chargeback threat"),
     (_p(r"\b(trustpilot|review|social media|twitter|facebook|press)\b.{0,25}\b(leave|post|write|tell)\b"), 0.20, "public-review threat"),
-    (_p(r"\b(injur|cut my hand|bleed|hurt|unsafe|dangerous|hazard)\b"), 0.40, "safety or injury"),
+    # Safety or injury. Anything matching here makes the case CRITICAL and
+    # sends it to a person, so a miss is the expensive error and a
+    # false alarm the cheap one -- but not free, because a queue full of
+    # "price cut" escalations buries the real ones.
+    #
+    # The previous pattern was `\b(injur|...|bleed|hurt|...)\b`. The trailing
+    # \b demanded a word boundary straight after each stem, so "injur" only
+    # ever matched the string "injur": "injured", "injury" and "bleeding" were
+    # all missed, along with every burn, cut and fire. Found by testing that
+    # an escalation is never downgraded; recorded as docs/BLOCKERS.md §9.
+    # The 2,000-row export never phrases an injury any other way than "hurt"
+    # or "unsafe", which is why nothing measured it. Each alternative below is
+    # pinned in tests, with the innocent phrasings it must not catch.
+    (_p(
+        r"\b(?:"
+        r"injur\w*|bleed\w*|bled|hurt(?:s|ing)?|wound(?:s|ed)?|unsafe|dangerous|hazard\w*"
+        # Burns only where a person is burned: "burned my hand", "got burnt",
+        # "a burn on her arm". A bare "burn" is not enough -- the typo repair
+        # that runs before this turns "burn rate" into "burn late", which
+        # slipped past a "not followed by rate" exclusion in testing.
+        r"|(?:was|were|got|been|get|gets) (?:badly |severely )?(?:burned|burnt)"
+        r"|(?:burned|burnt|burns|burning) (?:my|his|her|their|our|me|him|them|us"
+        r"|myself|himself|herself|themselves)"
+        r"|burns? (?:on|to) (?:my|his|her|their|our)"
+        r"|scald\w*|caught fire|on fire|burst into flames|flames|explod\w*|explosion"
+        r"|electric(?:al)? shock|electrocut\w*|fumes|toxic|poison\w*|chok(?:e|ed|es|ing)"
+        r"|allergic reaction|anaphyla\w*"
+        # Cuts only where a person is cut: "was cut", "cut by", "cut his
+        # finger", "cut myself". Not "cut short", "cut off", "cut open",
+        # "price cut", or "cut my delivery window".
+        r"|(?:was|were|got|been|get|gets) cut(?!\s+(?:short|off|back|down|out|open|up|in half))"
+        r"|cut by"
+        r"|cut (?:myself|himself|herself|themselves)"
+        r"|cut (?:my|his|her|their|our) (?:own )?(?:hands?|fingers?|thumbs?|arms?|legs?"
+        r"|foot|feet|face|skin|lips?|palms?|wrists?|head)"
+        r"|(?:went|go|gone|taken|rushed|ended up) (?:to|in) (?:the )?(?:hospital|a&e|er|emergency)"
+        # The closing boundary the old pattern had and this one briefly did
+        # not: without it "hurt" matched the start of "hurtling".
+        r")\b"
+    ), 0.40, "safety or injury"),
     (_p(r"\b(third|fourth|fifth|3rd|4th)\s+time\b|\bagain and again\b"), 0.20, "repeat contact"),
     (_p(r"\b(wedding|funeral|birthday|hospital|medication|surgery)\b"), 0.18, "time-critical occasion"),
     (_p(r"\b(frustrat|disappoint|upset|angry|annoyed|fed up|sick of)\b"), 0.12, "frustration"),
