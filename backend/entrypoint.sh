@@ -15,5 +15,17 @@ set -e
 echo "Running database migrations..."
 alembic upgrade head
 
-echo "Starting the API..."
+# The platform's port, when it names one. `__PORT__` in the CMD is replaced
+# here rather than written as ${PORT} there, because the Dockerfile's
+# exec-form CMD is never passed through a shell and would hand uvicorn the
+# literal string. Any other argument is left exactly as given, so
+# `docker run image some-other-command` still works.
+port="${PORT:-8000}"
+for arg do
+  shift
+  if [ "$arg" = "__PORT__" ]; then arg="$port"; fi
+  set -- "$@" "$arg"
+done
+
+echo "Starting the API on port $port..."
 exec "$@"

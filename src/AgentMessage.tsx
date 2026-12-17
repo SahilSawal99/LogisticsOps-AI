@@ -23,6 +23,7 @@
  */
 
 import ReactMarkdown from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
 
@@ -145,7 +146,14 @@ const components: Components = {
 export default function AgentMessage({ text }: { text: string }) {
   return (
     <div className="text-sm text-gray-200 font-sans break-words">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      {/*
+        remark-breaks: a single newline is a line break, as it is everywhere a
+        person writes chat text. Standard Markdown folds it into a space, which
+        ran the two-line sign-off together as "Best regards, Customer Support"
+        -- seen in a screenshot of the real page, not in a test, because the
+        tests checked for raw markers and this is the absence of one.
+      */}
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={components}>
         {escapeHtml(text)}
       </ReactMarkdown>
     </div>

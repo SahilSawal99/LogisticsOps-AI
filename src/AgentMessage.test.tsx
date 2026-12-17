@@ -48,6 +48,23 @@ describe('markers are rendered, not shown', () => {
     expect(screen.getByText('Delivery update')).toBeInTheDocument();
   });
 
+  it('keeps a single line break as a line break', () => {
+    // The sign-off is two lines. Standard Markdown folds a lone newline into
+    // a space and rendered "Best regards, Customer Support" on one line.
+    const { container } = render(
+      <AgentMessage text={'Thanks for your patience.\n\nBest regards,\nCustomer Support'} />,
+    );
+    const signoff = container.querySelectorAll('p')[1];
+    expect(signoff.querySelector('br')).not.toBeNull();
+    expect(signoff.innerHTML).toMatch(/Best regards,<br>\s*Customer Support/);
+  });
+
+  it('does not turn a line break inside a list into a stray break between items', () => {
+    const { container } = render(<AgentMessage text={'- one\n- two'} />);
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+    expect(container.querySelectorAll('ul br')).toHaveLength(0);
+  });
+
   it('keeps paragraphs apart', () => {
     const { container } = render(<AgentMessage text={'First line.\n\nSecond line.'} />);
     expect(container.querySelectorAll('p').length).toBeGreaterThanOrEqual(2);

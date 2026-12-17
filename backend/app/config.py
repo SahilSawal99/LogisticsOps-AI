@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -233,6 +234,45 @@ class Settings(BaseSettings):
     knowledge_db_dir: Path = BASE_DIR / "rag_db"
     upload_dir: Path = BASE_DIR / "uploads"
     max_upload_bytes: int = 25 * 1024 * 1024
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _async_driver(cls, url: str) -> str:
+        """
+        Accept a PostgreSQL URL the way hosting providers hand it out.
+
+        Render, Heroku, Railway and Fly all supply `postgresql://` or the older
+        `postgres://`. SQLAlchemy reads either as "use the synchronous psycopg
+        driver", which this app does not install, so the service crashed at
+        boot with `ModuleNotFoundError: No module named 'psycopg'` -- verified
+        by starting it with exactly the URL Render provides. DEPLOYMENT.md
+        used to work around that with a manual edit on the dashboard, and a
+        missed manual step on a first deploy is a crash loop.
+
+        Only the bare forms are rewritten. A URL that already names a driver,
+        `postgresql+asyncpg://` or anything else, is the operator's explicit
+        choice and is left exactly as given.
+
+        `sslmode` is libpq's spelling and asyncpg rejects it; asyncpg's is
+        `ssl`, with the same values. Translated rather than dropped, because
+        dropping it would silently turn a required TLS connection into an
+        optional one.
+        """
+        for bare in ("postgres://", "postgresql://"):
+            if url.startswith(bare):
+                url = "postgresql+asyncpg://" + url[len(bare):]
+                break
+        else:
+            return url
+
+        if "?" in url:
+            base, _, query = url.partition("?")
+            parts = [
+                "ssl=" + part.split("=", 1)[1] if part.startswith("sslmode=") else part
+                for part in query.split("&")
+            ]
+            url = base + "?" + "&".join(parts)
+        return url
 
     APP_MODES: ClassVar[tuple[str, ...]] = ("demo", "test", "production")
     CUSTOMER_AUTH_MODES: ClassVar[tuple[str, ...]] = ("otp", "demo")
