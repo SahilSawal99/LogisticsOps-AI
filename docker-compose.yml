@@ -1,0 +1,89 @@
+# The whole stack: database, API, dashboard.
+#
+#   docker compose up -d --build
+#   open http://localhost:8080
+#
+# Secrets come from the environment, never from this file and never from an
+# image layer. Before starting, export at least:
+#
+#   export API_KEYS="$(cd backend && python -m scripts.mint_api_key you admin \
+#                      | grep -oE '[0-9a-f]{64}:[^ ]+')"
+#   export OPENROUTER_API_KEY=...        # optional; without it, rules only
+#
+# Running only the database, with the app from your shell, is the usual
+# development loop:
+#
+#   docker compose up -d postgres
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: lta-postgres
+    environment:
+      POSTGRES_USER: triage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}
+      POSTGRES_DB: triage
+    ports:
+      # 55432, not 5432, so this never collides with a PostgreSQL already
+      # running on the machine.
+      - "55432:5432"
+    volumes:
+      - lta-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U triage -d triage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: lta-backend
+    depends_on:
+      postgres:
+        # Not just "started": the app creates its schema at boot, and a
+        # container that is up but still initialising its data directory
+        # refuses connections.
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://triage:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/triage
+      # The dashboard is served same-origin through nginx, so the browser
+      # never makes a cross-origin call and this stays closed.
+      CORS_ORIGINS: http://localhost:8080
+      LOG_FORMAT: json
+      DEBUG: "false"
+      # Required. With this empty and DEBUG off the app refuses to start,
+      # which is the intended behaviour rather than an inconvenience.
+      API_KEYS: ${API_KEYS:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      LLM_BUDGET_USD: ${LLM_BUDGET_USD:-5.0}
+      # Real-time inbound. Each provider stays off until its secret is set;
+      # an unconfigured one answers 503 rather than accepting traffic it
+      # cannot verify. See app/inbound.py.
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      MAILGUN_SIGNING_KEY: ${MAILGUN_SIGNING_KEY:-}
+      SENDGRID_INBOUND_TOKEN: ${SENDGRID_INBOUND_TOKEN:-}
+      # Twilio signs the URL it posted to, so behind this nginx the app must
+      # be told the URL the provider actually used.
+      INBOUND_PUBLIC_BASE_URL: ${INBOUND_PUBLIC_BASE_URL:-http://localhost:8080}
+    expose:
+      - "8000"
+    # Not published to the host: nginx is the only thing that should reach it.
+    # Add a ports mapping only if you want to call the API directly.
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Same-origin: the bundle calls /api/..., nginx proxies it to backend.
+        VITE_API_URL: ""
+    container_name: lta-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  lta-pgdata:

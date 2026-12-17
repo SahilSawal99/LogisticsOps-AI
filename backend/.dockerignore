@@ -1,0 +1,18 @@
+# Never ship secrets or local state into an image layer.
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+tests/
+rag_db/
+uploads/
+audit/
+data/
+eval/results.json
+*.log
+.DS_Store

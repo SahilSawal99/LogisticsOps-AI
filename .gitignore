@@ -1,6 +1,42 @@
-node_modules
-dist
-build
+# Dependencies
+node_modules/
+venv/
+.venv/
+
+# Build output
+dist/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Secrets — never commit these
 .env
+.env.local
+*.pem
+
+# Generated and local state
+backend/rag_db/
+backend/support_rag_db/
+backend/uploads/
+# The decision trail names operators and the money they committed. It is
+# operational data, not source, and it must never reach a public repository.
+backend/audit/
+
+# Generated state, not source. The export is rebuilt by
+# `python -m scripts.generate_client_data` and CI does exactly that, so
+# committing it would be committing a build artefact -- and the SQLite file
+# is a database holding complaint text and approval decisions, which has no
+# business in a repository at all, let alone a public one.
+backend/data/*.db
+backend/data/*.sqlite3
+backend/data/complaints_raw.csv
+backend/eval/results.json
+backend/eval/results.json
+
+# OS / editor
 .DS_Store
 *.log

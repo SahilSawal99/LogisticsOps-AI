@@ -1,0 +1,1446 @@
+[
+  {
+    "complaint_id": "C100007",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100025",
+    "labels": [
+      "missing_delivery",
+      "billing"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100028",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100035",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100041",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100053",
+    "labels": [
+      "billing",
+      "tracking_delay"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100063",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100069",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100070",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100077",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100090",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100119",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100129",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100130",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100132",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100144",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100147",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100165",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100175",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100177",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100184",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100195",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100199",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100200",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100219",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100221",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100233",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100239",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100248",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100259",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100277",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100281",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100285",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100288",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100292",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100304",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100305",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods",
+    "duplicate_of": "C100304"
+  },
+  {
+    "complaint_id": "C100308",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100315",
+    "labels": [
+      "damaged_goods",
+      "missing_delivery"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100325",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100330",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100341",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100349",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100359",
+    "labels": [
+      "tracking_delay",
+      "missing_delivery"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100389",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C100388"
+  },
+  {
+    "complaint_id": "C100394",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100396",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100398",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100405",
+    "labels": [
+      "billing",
+      "tracking_delay"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100414",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing",
+    "duplicate_of": "C100413"
+  },
+  {
+    "complaint_id": "C100426",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100429",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100451",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100465",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100475",
+    "labels": [
+      "address_issue",
+      "damaged_goods"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100480",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint",
+    "duplicate_of": "C100479"
+  },
+  {
+    "complaint_id": "C100481",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100500",
+    "labels": [
+      "billing",
+      "address_issue"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100507",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100522",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100530",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100547",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100583",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100586",
+    "labels": [
+      "billing",
+      "address_issue"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100592",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100606",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100612",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100614",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100615",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100633",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100643",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100667",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100694",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery",
+    "duplicate_of": "C100693"
+  },
+  {
+    "complaint_id": "C100698",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100701",
+    "labels": [
+      "tracking_delay",
+      "missing_delivery"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100703",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100705",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100720",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100729",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100731",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100732",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100738",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100750",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100759",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C100758"
+  },
+  {
+    "complaint_id": "C100769",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100772",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100773",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100777",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100780",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100792",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods",
+    "duplicate_of": "C100791"
+  },
+  {
+    "complaint_id": "C100800",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C100812",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100821",
+    "labels": [
+      "tracking_delay",
+      "address_issue"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100825",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100834",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100835",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100840",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100854",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C100856",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C100868",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100873",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100893",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C100912",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100914",
+    "labels": [
+      "billing",
+      "address_issue"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100929",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100935",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C100934"
+  },
+  {
+    "complaint_id": "C100941",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C100972",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100994",
+    "labels": [
+      "billing",
+      "address_issue"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C100999",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101000",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101001",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101014",
+    "labels": [
+      "billing",
+      "tracking_delay"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101020",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101032",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101035",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101038",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101040",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101045",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101059",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101066",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101067",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101080",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101083",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C101090",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101106",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101117",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101142",
+    "labels": [
+      "address_issue",
+      "billing"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101156",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101166",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C101174",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101175",
+    "labels": [
+      "address_issue",
+      "billing"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101186",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101191",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101197",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101206",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101232",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101238",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101243",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101271",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101278",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101315",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101319",
+    "labels": [
+      "tracking_delay",
+      "billing"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101323",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C101322"
+  },
+  {
+    "complaint_id": "C101331",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101346",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101347",
+    "labels": [
+      "missing_delivery",
+      "billing"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101349",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101354",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101358",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101359",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101414",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101416",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101436",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101437",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101438",
+    "labels": [
+      "damaged_goods",
+      "tracking_delay"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101444",
+    "labels": [
+      "damaged_goods",
+      "missing_delivery"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101445",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101451",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101469",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101487",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101493",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101524",
+    "labels": [
+      "tracking_delay",
+      "damaged_goods"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C101523"
+  },
+  {
+    "complaint_id": "C101555",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101566",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101570",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101632",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101655",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue",
+    "duplicate_of": "C101654"
+  },
+  {
+    "complaint_id": "C101656",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101662",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101668",
+    "labels": [
+      "billing",
+      "address_issue"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101699",
+    "labels": [
+      "tracking_delay",
+      "missing_delivery"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C101698"
+  },
+  {
+    "complaint_id": "C101701",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101709",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101713",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101728",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint"
+  },
+  {
+    "complaint_id": "C101746",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery",
+    "duplicate_of": "C101745"
+  },
+  {
+    "complaint_id": "C101752",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101755",
+    "labels": [
+      "damaged_goods",
+      "billing"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101762",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101799",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint",
+    "duplicate_of": "C101798"
+  },
+  {
+    "complaint_id": "C101805",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery",
+    "duplicate_of": "C101804"
+  },
+  {
+    "complaint_id": "C101826",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101838",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101847",
+    "labels": [
+      "address_issue"
+    ],
+    "primary": "address_issue"
+  },
+  {
+    "complaint_id": "C101848",
+    "labels": [
+      "billing",
+      "damaged_goods"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101850",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101851",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101854",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay",
+    "duplicate_of": "C101853"
+  },
+  {
+    "complaint_id": "C101860",
+    "labels": [
+      "tracking_delay",
+      "address_issue"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101867",
+    "labels": [
+      "billing"
+    ],
+    "primary": "billing"
+  },
+  {
+    "complaint_id": "C101870",
+    "labels": [
+      "damaged_goods"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101910",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101918",
+    "labels": [
+      "not_a_complaint"
+    ],
+    "primary": "not_a_complaint",
+    "duplicate_of": "C101917"
+  },
+  {
+    "complaint_id": "C101938",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101946",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101971",
+    "labels": [
+      "missing_delivery"
+    ],
+    "primary": "missing_delivery"
+  },
+  {
+    "complaint_id": "C101977",
+    "labels": [
+      "damaged_goods",
+      "missing_delivery"
+    ],
+    "primary": "damaged_goods"
+  },
+  {
+    "complaint_id": "C101993",
+    "labels": [
+      "tracking_delay"
+    ],
+    "primary": "tracking_delay"
+  },
+  {
+    "complaint_id": "C101997",
+    "labels": [
+      "damaged_goods",
+      "billing"
+    ],
+    "primary": "damaged_goods"
+  }
+]
