@@ -130,6 +130,23 @@ class Settings(BaseSettings):
     # when a ticket is actually opened or triaged on demand.
     llm_draft_in_batch: bool = False
 
+    # Whether the startup re-triage of the whole export may ask the model for
+    # a second opinion on the tickets the rules could not place.
+    #
+    # Off, because it was spending the entire free allowance before anyone
+    # typed a word. Every start sent the same ~60 rule-abstained tickets to
+    # the model -- 60 to 64 calls per boot, measured across 23 local starts --
+    # and an OpenRouter account without purchased credit gets 50 free
+    # requests a day. On a host that sleeps when idle, every wake is a boot,
+    # so the day's allowance was gone before the first customer arrived and
+    # every chat reply fell back to a template.
+    #
+    # With it off, those tickets stay unclassified, which routes them to a
+    # person -- the same thing that happens whenever the model is unavailable.
+    # A model pass over the backlog is still one request away: POST
+    # /api/triage/batch, which an operator runs on purpose.
+    llm_classify_on_startup: bool = False
+
     # --- Inbound webhooks ---------------------------------------------------
     # Real-time complaints from the channels the client already uses. Each
     # provider is off until its secret is set: an unconfigured provider answers

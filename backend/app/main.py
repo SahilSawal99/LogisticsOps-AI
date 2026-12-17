@@ -148,7 +148,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     else:
         tickets = load_tickets(settings.complaints_csv)
         logger.info("Loaded %d complaints from %s", len(tickets), settings.complaints_csv)
-        result = await agent.run_batch(tickets)
+        # Rules only unless asked: see `llm_classify_on_startup` in config.py.
+        # This ran on every boot and used the whole free model allowance.
+        result = await agent.run_batch(
+            tickets, use_llm=settings.llm_classify_on_startup
+        )
 
         # upsert, not replace: a ticket a person has already ruled on keeps its
         # outcome. Restarting mid-shift must not reopen the team's work.

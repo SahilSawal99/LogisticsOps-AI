@@ -22,10 +22,15 @@ repository and, where it could be, checked locally.
 
 ## 1. The backend, on Render
 
-1. Sign in at <https://render.com> with GitHub.
-2. **New +** → **Blueprint**, choose this repository. Render reads
-   [`render.yaml`](render.yaml) and proposes a web service plus a Postgres
-   instance.
+1. Click this, and sign in to Render with GitHub when it asks:
+
+   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/SahilSawal99/LogisticsOps-AI)
+
+   It opens Render's Blueprint flow for this repository directly. Render
+   reads [`render.yaml`](render.yaml) and proposes a web service plus a
+   Postgres instance. (The long way round is **New +** → **Blueprint** →
+   choose this repository; it ends in the same place.)
+2. Review what it proposes; nothing needs changing.
 3. Decide what this deployment *is*, because the blueprint cannot:
 
    | `APP_MODE` | when | what changes |

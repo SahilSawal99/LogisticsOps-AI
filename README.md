@@ -6,6 +6,14 @@ decides whether it can be answered automatically, and drafts the reply.
 **The client-facing write-up is [CLIENT_NOTE.md](CLIENT_NOTE.md)** — findings,
 measured results, and what was deliberately left undone. Start there.
 
+**The public chat needs this backend running somewhere.** Until it is, the
+site at logisticsops-ai.netlify.app answers every message with "The service
+could not be reached". Two steps, in [DEPLOYMENT.md](DEPLOYMENT.md):
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/SahilSawal99/LogisticsOps-AI)
+
+then set `BACKEND_ORIGIN` in Netlify and redeploy.
+
 ## Quick start
 
 ```bash
@@ -84,6 +92,7 @@ implemented yet and is reported as such, not as a default that does nothing.
 | `BATCH_TOKEN_BUDGET_USD` | `0` (no ceiling) | per-job spend before a batch stops cleanly | **config only — Phase 5** |
 | `SESSION_TTL_MINUTES` | `30` | customer session expiry | **config only — Phase 2** |
 | `OTP_MAX_ATTEMPTS` | `5` | wrong codes before lockout | **config only — Phase 2** |
+| `LLM_CLASSIFY_ON_STARTUP` | `false` | let the startup re-triage ask the model about tickets the rules cannot place | enforced. Was effectively on, and spent the whole free model allowance on every boot |
 
 The ticket names `BATCH_TOKEN_BUDGET`; it is `BATCH_TOKEN_BUDGET_USD` here
 because the existing cost ledger counts dollars, and a budget in tokens would

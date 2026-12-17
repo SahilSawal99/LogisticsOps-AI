@@ -108,7 +108,9 @@ class TriageAgent:
     # Classification
     # ------------------------------------------------------------------ #
 
-    async def _classify(self, ticket: ComplaintTicket) -> Classification:
+    async def _classify(
+        self, ticket: ComplaintTicket, *, use_llm: bool = True
+    ) -> Classification:
         """
         Rules first; an LLM second opinion only where rules abstained.
 
@@ -125,7 +127,7 @@ class TriageAgent:
         needs_second_opinion = (
             result.category == IssueCategory.UNCLASSIFIED and bool(ticket.text.strip())
         )
-        if not (needs_second_opinion and self.llm.enabled):
+        if not (needs_second_opinion and use_llm and self.llm.enabled):
             return result
 
         try:
@@ -441,7 +443,11 @@ class TriageAgent:
     # ------------------------------------------------------------------ #
 
     async def run_batch(
-        self, tickets: Sequence[ComplaintTicket], *, concurrency: int = 32
+        self,
+        tickets: Sequence[ComplaintTicket],
+        *,
+        concurrency: int = 32,
+        use_llm: bool = True,
     ) -> BatchTriageResult:
         """
         Triage the whole export.
@@ -454,7 +460,7 @@ class TriageAgent:
 
         async def _one(ticket: ComplaintTicket) -> ComplaintTicket:
             async with semaphore:
-                result = await self._classify(ticket)
+                result = await self._classify(ticket, use_llm=use_llm)
                 self._apply(ticket, result)
                 decision, reason = route(
                     ticket, self.settings,
