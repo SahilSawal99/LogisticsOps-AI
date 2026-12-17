@@ -238,3 +238,146 @@ def test_risk_is_never_low_for_a_safety_report(client):
     body = post(client, "the box was full of broken glass and I cut my hand badly").json()
     assert body["risk_level"] == RiskLevel.CRITICAL.value
     assert body["decision"] == ChatDecision.ESCALATED.value
+
+
+# --------------------------------------------------------------------------- #
+# Formatting
+#
+# The chat window renders Markdown, so a reply may carry a little of it. What
+# must never arrive is a *marker the window will not render*: a heading, a
+# stray `**`, a horizontal rule. The normaliser runs on the way out, and these
+# assert it is actually wired into the response rather than merely importable.
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "where is my order ORD188600, it is nine days late",
+        "my parcel arrived smashed and the contents are ruined",
+        "I was charged twice for order ORD118904",
+        "the driver left my parcel in the rain",
+    ],
+)
+def test_no_answer_carries_an_unrenderable_marker(client, message):
+    answer = post(client, message).json()["answer"]
+
+    assert not any(
+        line.lstrip().startswith("#") for line in answer.splitlines()
+    ), f"a heading marker reached the customer: {answer!r}"
+    assert answer.count("**") % 2 == 0, f"unbalanced bold: {answer!r}"
+    assert "\n---" not in answer and not answer.startswith("---")
+    assert "\n\n\n" not in answer, "a run of blank lines reached the customer"
+    assert answer == answer.strip()
+
+
+def test_the_stored_history_matches_what_was_sent(client, admin_headers):
+    """
+    Normalisation happens before the message is recorded, so the transcript an
+    operator reads is the text the customer read -- not a pre-formatting draft
+    that differs from it.
+    """
+    body = post(client, "where is my order ORD188600, it is nine days late").json()
+    stored = client.get(
+        f"/api/chat/{body['conversation_id']}", headers=admin_headers
+    ).json()
+
+    agent_turns = [m for m in stored["messages"] if m["role"] == "agent"]
+    assert agent_turns, "no agent turn was recorded"
+    assert agent_turns[-1]["content"] == body["answer"]
+
+
+def test_the_chat_prompt_permits_bold_and_the_email_prompt_does_not(client):
+    """
+    Two prefixes, one guardrail text. A rule added to the shared text has to
+    reach both; this fails if they ever drift into separate copies.
+    """
+    from app.drafting import (
+        GUARDRAILS,
+        GUARDRAILS_CHAT,
+        STATIC_PREFIX,
+        STATIC_PREFIX_CHAT,
+        prefix_for,
+    )
+
+    assert "No markdown" in GUARDRAILS
+    assert "**bold**" in GUARDRAILS_CHAT
+    assert "You may NOT use headings" in GUARDRAILS_CHAT
+
+    # Every numbered rule but the formatting one is shared, verbatim.
+    for rule in (
+        "Use ONLY the facts in the EVIDENCE block",
+        "Never promise a refund",
+        "Never invent a timeframe",
+        "do not blame a named individual",
+        "or that you are an AI",
+        "Do not mention a competitor",
+    ):
+        assert rule in GUARDRAILS, rule
+        assert rule in GUARDRAILS_CHAT, rule
+
+    assert prefix_for("chat") == STATIC_PREFIX_CHAT
+    assert prefix_for("email") == STATIC_PREFIX
+    assert prefix_for(None) == STATIC_PREFIX
+
+
+def test_a_model_draft_full_of_bad_markers_is_cleaned_before_it_is_sent(
+    client, monkeypatch
+):
+    """
+    The whole chain, with the model's words supplied rather than bought.
+
+    The live check this replaces could not be run: the OpenRouter account is
+    out of credit and the free tier's daily cap is spent, so every real chat
+    reply today comes from the template fallback, which contains no Markdown
+    and therefore proves nothing about formatting. Stubbing the draft at the
+    boundary tests the part that is actually in question — that a reply with
+    headings, an unclosed `**` and a run of blank lines in it reaches the
+    customer with none of them — and it keeps testing it when the credit is
+    back.
+    """
+    from app import chat as chat_module
+    from app.schemas import ReplyDraft
+
+    messy = (
+        "### Here is what I found\n\n"
+        "Hello,\n\n\n\n"
+        "Your order **ORD188600 is showing as delayed with Evri.\n\n"
+        "---\n\n"
+        "## What happens next\n\n"
+        "* I have asked the carrier to confirm where it is\n"
+        "* I will come back to you within 24 hours\n\n"
+        "Best regards,\nCustomer Support   "
+    )
+
+    real_triage = chat_module.TriageAgent.triage_ticket
+
+    async def stubbed(self, ticket, batch_id):
+        response, triaged = await real_triage(self, ticket, batch_id)
+        response.draft = ReplyDraft(
+            ticket_id=triaged.id,
+            channel=triaged.channel,
+            subject="Your order ORD188600",
+            body=messy,
+            auto_send_eligible=False,
+        )
+        return response, triaged
+
+    monkeypatch.setattr(chat_module.TriageAgent, "triage_ticket", stubbed)
+
+    answer = post(client, "where is my order ORD188600").json()["answer"]
+
+    # The markers are gone.
+    assert "###" not in answer and "## " not in answer
+    assert answer.count("**") % 2 == 0
+    assert "\n---" not in answer
+    assert "\n\n\n" not in answer
+    assert answer == answer.strip()
+    assert "\n* " not in answer
+
+    # The words and the facts are not.
+    assert "Here is what I found" in answer
+    assert "What happens next" in answer
+    assert "ORD188600" in answer
+    assert "Evri" in answer
+    assert "24 hours" in answer
+    assert "- I have asked the carrier to confirm where it is" in answer

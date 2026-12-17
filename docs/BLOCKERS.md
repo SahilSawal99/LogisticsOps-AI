@@ -90,6 +90,18 @@ claims a delivery that did not happen.
 agent degrades to rules and templates, which is a designed path and covered
 by tests — but the measured quality figures above stop being reproducible.
 
+**It has now run out.** As of 17 December 2026 the OpenRouter account returns
+`402 Insufficient credits` on the paid model and `Rate limit exceeded:
+free-models-per-day` on the free fallback, so every live chat reply comes from
+the template. The fallback works exactly as designed — six live requests
+returned complete, correct replies and the endpoint never failed — but it
+means any claim about *what the model writes* cannot be verified by running
+it. Specifically, the chat formatting added in this phase is proved by
+`tests/test_formatting.py`, by `test_a_model_draft_full_of_bad_markers_is_
+cleaned_before_it_is_sent`, and by the renderer's own tests; it is **not**
+confirmed that the live model takes up the `**bold**` the chat prompt now
+permits. Re-run `backend/eval/` once the account has credit to settle that.
+
 ---
 
 ## 6. Production deployment of the console is not done

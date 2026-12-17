@@ -43,6 +43,7 @@ from .agent import TriageAgent
 from .config import Settings
 from .db import get_sessionmaker
 from .db_models import ChatMessageRow, ConversationRow
+from .formatting import normalise_reply
 from .ingest import row_to_ticket
 from .schemas import (
     ActionStatus,
@@ -296,6 +297,14 @@ class ChatService:
         # way, but a customer reads the prose, not the field.
         if decision == ChatDecision.NEEDS_MORE_INFO and missing:
             answer = self._ensure_ask(answer, missing)
+
+        # Formatting is the last thing done to the text, and it is deliberately
+        # last. The evidence validator in `drafting.py` has already run against
+        # the model's raw words; normalising first would mean checking one
+        # string and sending another. `normalise_reply` only moves markers
+        # around — it cannot introduce a claim, so running it after the check
+        # does not put anything past the check.
+        answer = normalise_reply(answer)
 
         # An escalation is reported only when something persistent exists to
         # point at. Phase 3 creates real cases; until then the approval queue

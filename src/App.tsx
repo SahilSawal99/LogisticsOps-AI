@@ -6,6 +6,7 @@ import {
   ArrowRight, Zap,
   Bot, RefreshCw, MessageSquare, Filter
 } from 'lucide-react';
+import AgentMessage from './AgentMessage';
 
 /**
  * Where the agent lives.
@@ -494,8 +495,8 @@ export default function App() {
                             </div>
                           )}
 
-                          <div className="bg-[#1e1e1e] border border-[#2d2d2d] p-4 rounded-2xl rounded-tl-sm text-sm text-gray-200 leading-relaxed whitespace-pre-wrap font-sans space-y-2 shadow-sm">
-                            {msg.text}
+                          <div className="bg-[#1e1e1e] border border-[#2d2d2d] p-4 rounded-2xl rounded-tl-sm shadow-sm">
+                            <AgentMessage text={msg.text} />
                           </div>
                           
                           <div className="flex items-center gap-2 px-1">

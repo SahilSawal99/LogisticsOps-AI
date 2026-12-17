@@ -583,7 +583,82 @@ Customer Support
 # adding tokens to save tokens, and the padding would be charged on every
 # uncached call. The prefix is the length the content needs to be. If you move
 # DRAFTING_MODEL to Sonnet, caching starts applying on its own.
+# The chat window renders Markdown; an email client does not. A reply that
+# reaches an inbox must therefore stay plain, and one that reaches the chat may
+# use a little formatting -- the same facts, laid out so they can be found at a
+# glance on a phone.
+#
+# Only rule 7 and the STYLE note differ, so the two prefixes are built from one
+# guardrail text with that rule substituted. Writing them out twice would mean
+# a change to rule 2 landing on email and not on chat.
+_PLAIN_TEXT_RULE = """7. Plain text only. No markdown, no headings, no bullet lists, and no
+   placeholders in square or curly brackets. If you do not know the customer's
+   name, open with "Hello," and nothing else."""
+
+_CHAT_FORMAT_RULE = """7. Light formatting only, and no placeholders in square or curly brackets.
+   If you do not know the customer's name, open with "Hello," and nothing else.
+   You may use:
+     - **bold** around a key fact the customer will look for: the order number,
+       the delivery status, a date, an amount. Two or three per reply at most.
+     - "- " at the start of a line for a short list, when there is genuinely
+       more than one item.
+   You may NOT use headings of any kind (no #, no ##), tables, horizontal
+   rules, block quotes, links, or code blocks. No emoji, unless the customer
+   used one first. Never put a fact in bold that is not in the EVIDENCE block."""
+
+_CHAT_STYLE_NOTE = """This is a live chat, read on a phone. Be shorter than you would be in an
+email: two or three short paragraphs, and only as much explanation as the
+customer needs to know what happens next."""
+
+assert _PLAIN_TEXT_RULE in GUARDRAILS
+
+GUARDRAILS_CHAT = GUARDRAILS.replace(
+    _PLAIN_TEXT_RULE, _CHAT_FORMAT_RULE
+).replace(
+    "STYLE: British English.",
+    f"{_CHAT_STYLE_NOTE}\n\nSTYLE: British English.",
+)
+
+# Permitting formatting in rule 7 turned out not to produce any. Five live
+# chat replies came back as unbroken prose with no bold in them, because the
+# five worked examples above are all plain-text emails and the model copies
+# the examples far more readily than it follows a rule. One chat-shaped
+# example, added to the chat prefix only, is what actually changes the output.
+CHAT_EXAMPLE = """<chat_example>
+This is the shape a chat reply should take. Note how little formatting it uses
+and that every bolded item is a fact from the EVIDENCE block.
+
+Hello,
+
+I'm sorry — **ORD70401** is showing as **delayed in transit** with Evri, and
+the last scan was on **12 December**. That is well past where it should be.
+
+I've asked Evri to confirm where the parcel is and to prioritise it. I'll come
+back to you within **24 hours**, whether or not they have moved it.
+
+Best regards,
+Customer Support
+</chat_example>"""
+
+
 STATIC_PREFIX = "\n\n".join([STATIC_CONTEXT, EXAMPLES, GUARDRAILS])
+STATIC_PREFIX_CHAT = "\n\n".join(
+    [STATIC_CONTEXT, EXAMPLES, CHAT_EXAMPLE, GUARDRAILS_CHAT]
+)
+
+
+def prefix_for(channel: str | None) -> str:
+    """
+    The cacheable prompt prefix for the channel the complaint arrived on.
+
+    There are two, not one per channel: chat renders Markdown, everything else
+    is read as plain text. Each is a constant, so each still caches.
+    """
+    return (
+        STATIC_PREFIX_CHAT
+        if (channel or "").strip().lower() == "chat"
+        else STATIC_PREFIX
+    )
 
 
 def _history_lines(history: list[dict[str, Any]] | None) -> list[str]:
@@ -761,7 +836,7 @@ async def generate_reply(
         result = await llm.complete(
             system=IDENTITY,
             user=variable_part,
-            cacheable_prefix=STATIC_PREFIX,
+            cacheable_prefix=prefix_for(ticket.channel),
             purpose="draft_reply",
             max_tokens=DRAFT_MAX_TOKENS,
             temperature=0.3,
