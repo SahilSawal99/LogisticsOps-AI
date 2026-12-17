@@ -128,6 +128,11 @@ class ChatResult:
     completion_tokens: int = 0
     cost_usd: float = 0.0
     cached: bool = False
+    #: Which model in the failover chain actually answered. Not always the one
+    #: that was asked for: `_chat()` walks `_chain()` on credit exhaustion, so
+    #: a caller that reports `drafting_model` can be reporting a model that
+    #: refused the request.
+    model: str = ""
 
     @property
     def truncated(self) -> bool:
@@ -704,6 +709,7 @@ class LLMClient:
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,
                     cost_usd=cost,
+                    model=model,
                 )
                 # Only cache a complete answer. Caching a truncated one would
                 # serve the same broken reply for the whole TTL.
@@ -713,6 +719,7 @@ class LLMClient:
                         "finish_reason": result.finish_reason,
                         "prompt_tokens": prompt_tokens,
                         "completion_tokens": completion_tokens,
+                        "model": model,
                         "cost_usd": cost,
                     })
                 return result

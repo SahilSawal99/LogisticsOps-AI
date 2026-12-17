@@ -1,7 +1,7 @@
 # Blockers
 
-Things LOG-001 asks for that cannot be finished in this repository, with what
-was built instead. The ticket's rule is followed throughout: build the
+Things LOG-001 and LOG-002 ask for that cannot be finished in this repository,
+with what was built instead. The ticket's rule is followed throughout: build the
 interface, fail safe, write it down, never fake completion.
 
 ---
@@ -104,18 +104,69 @@ permits. Re-run `backend/eval/` once the account has credit to settle that.
 
 ---
 
-## 6. Production deployment of the console is not done
+## 6. There is no deployed backend, so the live site cannot answer
 
-**Wanted by Phase 1:** verify the production request flow actually reaches the
-backend.
+**Wanted by LOG-002 Phase 1:** the deployed frontend reaches the backend
+through a documented path.
 
-**Blocker:** there is no deployed backend. Netlify serves a static site; the
-FastAPI app has no host. Creating one needs an account this repository cannot
-create.
+**Measured, 17 December 2026:**
 
-**Built instead:** `render.yaml` and `DEPLOYMENT.md` describe the deployment
-exactly, and the production flow is verified locally end to end against the
-containerised stack. That is not the same as verifying it in production, and
-this document says so rather than the final report implying otherwise.
+```text
+$ curl -s -o /dev/null -w "%{http_code}" -X POST \
+    https://logisticsops-ai.netlify.app/api/chat --data '{"message":"x"}'
+404
+```
 
-**To unblock:** create the Render service, then follow `DEPLOYMENT.md`.
+Two causes, and only one was fixable here. Nothing routed `/api/*` anywhere
+— `netlify.toml` had no redirect rules at all — and there is no backend
+deployed for a route to reach. Creating one needs an account this repository
+cannot create, and the ticket is explicit that deployment is the user's step.
+
+**Built instead (LOG-002 Phase 1):** the route. `scripts/netlify-build.sh` is
+now the Netlify build command and writes `dist/_redirects` with a same-origin
+proxy to `BACKEND_ORIGIN`, placed ahead of the SPA fallback. CI builds it with
+and without a backend and checks the rule order. With `BACKEND_ORIGIN` unset,
+the site behaves exactly as now — honestly unreachable — rather than proxying
+to a guess.
+
+**What is verified and what is not:** the build script's output is verified
+locally and in CI. That Netlify serves those rules, and that a real request
+crosses from the public site to a real backend, is **not** — it cannot be,
+until a backend exists.
+
+**To unblock:** deploy the backend per `DEPLOYMENT.md` §1, set
+`BACKEND_ORIGIN` in Netlify per §2, redeploy, and run the `curl` in §2.
+
+---
+
+## 7. A decision only the owner can make: is the public site a demo or production?
+
+**Why it matters now:** LOG-002 adds `APP_MODE`. In `production` — the
+default, and what `render.yaml` sets — stub order data is refused, and from
+Phase 2 on an order question with no real order system configured gets an
+honest "integration not configured". In `demo`, stub data is allowed and every
+response labels it.
+
+There is no real order system. So a production backend behind the public site
+will truthfully answer general questions and decline every order lookup; a
+demo backend will answer order lookups from labelled sample data. Both are
+honest. They are different products.
+
+**Default chosen:** `production`, because the ticket defaults to it and a
+demo setting left on by accident is the more dangerous mistake. Change
+`APP_MODE` on the Render service to switch; no code changes either way.
+
+---
+
+## 8. Customer OTP needs an email provider
+
+**Wanted by LOG-002 Phase 2:** email OTP as the default customer verification.
+
+**Blocker:** no email provider is configured, and sending a one-time code
+needs one. A code that is generated but never delivered verifies nothing.
+
+**Plan:** build OTP against a provider interface, test it in
+`CUSTOMER_AUTH_MODE=demo` (refused in production by `validate_runtime()`, which
+is already enforced), and leave `otp` as the production default — under which
+protected order data stays unreachable until a provider is configured. Not
+started; this is Phase 2's work.

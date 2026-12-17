@@ -51,6 +51,12 @@ services:
       # never makes a cross-origin call and this stays closed.
       CORS_ORIGINS: http://localhost:8080
       LOG_FORMAT: json
+      # A local demonstration stack: its order lookups are stub data, and
+      # `demo` is the mode that permits stub data and says so in every
+      # response. It does not relax authentication -- DEBUG stays off below,
+      # so API_KEYS is still required.
+      APP_MODE: ${APP_MODE:-demo}
+      CUSTOMER_AUTH_MODE: ${CUSTOMER_AUTH_MODE:-demo}
       DEBUG: "false"
       # Required. With this empty and DEBUG off the app refuses to start,
       # which is the intended behaviour rather than an inconvenience.

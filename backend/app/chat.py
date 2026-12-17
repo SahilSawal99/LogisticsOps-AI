@@ -47,6 +47,8 @@ from .formatting import normalise_reply
 from .ingest import row_to_ticket
 from .schemas import (
     ActionStatus,
+    AgentResponse,
+    AnswerSource,
     ChatDecision,
     ChatRequest,
     ChatResponse,
@@ -59,6 +61,55 @@ from .schemas import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# Customer-facing text for each reason a template wrote the reply, keyed by a
+# marker in the internal reason.
+#
+# **The internal reason is never echoed to a customer.** It is written for an
+# operator and can contain a raw provider response: `drafting.py` builds
+# `f"model unavailable: {exc}"`, and that exception carries up to 300
+# characters of OpenRouter's own JSON -- an account id, a billing URL, a
+# key fragment. Passing it through would put a provider error, and possibly a
+# secret, in the chat window. The detailed reason is still kept, on the trace
+# and in the audit record, where it belongs.
+#
+# Order matters: the first marker found wins, so the specific markers come
+# before the general ones.
+_TEMPLATE_REASONS: tuple[tuple[str, str], ...] = (
+    ("no model drafting for this category",
+     "this kind of message is answered by a person, so no reply was drafted"),
+    ("guardrails rejected",
+     "a drafted reply did not hold up against the evidence, so a standard "
+     "reply was used instead"),
+    ("cut off at the token limit",
+     "a drafted reply was incomplete, so a standard reply was used instead"),
+    ("budget",
+     "automatic drafting is paused, so a standard reply was used"),
+    ("model unavailable",
+     "automatic drafting was unavailable, so a standard reply was used"),
+    ("no api key",
+     "automatic drafting is switched off, so a standard reply was used"),
+    ("model drafting is off",
+     "automatic drafting is switched off, so a standard reply was used"),
+)
+
+_GENERIC_TEMPLATE_REASON = "a standard reply was used rather than a drafted one"
+
+
+def _safe_reason(provenance: dict[str, Any]) -> str:
+    """
+    One of a fixed set of phrases. Never a string a provider chose.
+
+    An unrecognised internal reason falls through to the generic phrase rather
+    than being shown, so adding a new reason in `drafting.py` can never leak
+    one by default -- the failure mode is a vaguer message, not a disclosure.
+    """
+    internal = str(provenance.get("reason") or "").lower()
+    for marker, safe in _TEMPLATE_REASONS:
+        if marker in internal:
+            return safe
+    return _GENERIC_TEMPLATE_REASON
 
 
 @dataclass
@@ -289,6 +340,10 @@ class ChatService:
             else self._fallback_answer(decision, missing)
         )
 
+        source, source_reason, model = self._attribute(
+            response, decision, has_draft=response.draft is not None
+        )
+
         # If we are waiting on the customer, the answer has to say so.
         #
         # Whether a drafted reply happens to ask for the order number was left
@@ -315,6 +370,12 @@ class ChatService:
         await self._record(
             conversation.id, "agent", answer,
             decision=decision.value, risk_level=risk.value, ticket_id=triaged.id,
+            answer_source=source.value,
+            # The internal reason here, not the customer-facing one: an
+            # operator auditing this thread needs the provider's actual
+            # complaint, and the record is not shown to customers.
+            answer_source_detail=(response.draft_provenance or {}).get("reason"),
+            model=model,
         )
 
         return ChatResponse(
@@ -327,8 +388,64 @@ class ChatService:
             escalation=escalation,
             needs_more_information=missing,
             action_status=action_status,
+            answer_source=source,
+            answer_source_reason=source_reason,
+            model=model,
             ticket_id=triaged.id,
         )
+
+    # -- attribution ------------------------------------------------------ #
+
+    @staticmethod
+    def _attribute(
+        response: AgentResponse,
+        decision: ChatDecision,
+        *,
+        has_draft: bool,
+    ) -> tuple[AnswerSource, str | None, str | None]:
+        """
+        What wrote this answer, in the customer's own response.
+
+        The order of these checks is the point. `unavailable` and `escalated`
+        are *about* the answer rather than about who wrote it, and they are
+        decided first, because saying "a live model wrote it" of a reply whose
+        only content is "a colleague will be in touch" is true and useless.
+
+        Everything else reads the drafting provenance. A template is never
+        reported as a model reply -- on the day this was written the provider
+        was out of credit and every reply came from the template, which is
+        exactly the condition that makes an unlabelled answer misleading.
+        """
+        if decision == ChatDecision.UNAVAILABLE:
+            return (
+                AnswerSource.INTEGRATION_UNAVAILABLE,
+                "a provider this answer depended on could not be reached",
+                None,
+            )
+        if decision == ChatDecision.ESCALATED:
+            return (
+                AnswerSource.HUMAN_ESCALATION,
+                "handed to a person; the reply says so and claims nothing else",
+                None,
+            )
+
+        provenance = response.draft_provenance or {}
+
+        if not has_draft:
+            return (
+                AnswerSource.DETERMINISTIC,
+                "no draft was produced; the reply is a fixed response",
+                None,
+            )
+
+        if provenance.get("generated_by") == "llm":
+            return (
+                AnswerSource.LIVE_MODEL,
+                "written by the model and checked against the evidence",
+                provenance.get("model") or None,
+            )
+
+        return AnswerSource.DETERMINISTIC, _safe_reason(provenance), None
 
     # -- decision ---------------------------------------------------------- #
 

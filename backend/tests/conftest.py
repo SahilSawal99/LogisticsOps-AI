@@ -88,6 +88,36 @@ def _no_network_by_default() -> None:
     # trail now lives in that database too, so isolating it needs nothing
     # further.
     db.reset_for_tests()
+
+    # A long-lived test database has to start every run with the schema the
+    # models describe, not whatever an earlier run left behind.
+    #
+    # `create_all` creates missing tables and never alters an existing one.
+    # Against a `TEST_DATABASE_URL` that predates a column change, the suite
+    # failed 35 tests in a row on the first run and then passed on every run
+    # after -- because `test_store.py` and `test_observability.py` happen to
+    # call `drop_all` partway through, rebuilding the table fresh for whoever
+    # ran next. A failure that heals itself on retry is the worst kind to
+    # have in a suite, so the schema is rebuilt here, once, before anything.
+    #
+    # Safe because of the rule above: this database is one the developer
+    # has declared they are willing to lose. A fresh SQLite file needs none of
+    # it, and CI's PostgreSQL starts empty, so neither ever saw the problem.
+    if "TEST_DATABASE_URL" in os.environ:
+        import asyncio
+
+        from app.db_models import Base
+
+        async def _rebuild() -> None:
+            engine = db.get_engine()
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.drop_all)
+                await connection.run_sync(Base.metadata.create_all)
+            await engine.dispose()
+
+        asyncio.run(_rebuild())
+        db.reset_for_tests()
+
     yield
     get_settings.cache_clear()
 

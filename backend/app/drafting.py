@@ -891,6 +891,9 @@ async def generate_reply(
         "generated_by": "llm",
         "reason": "guardrails passed",
         "guardrail_violations": [],
+        # The model that actually answered, which is not always the one asked
+        # for: the client walks its failover chain on credit exhaustion.
+        "model": result.model,
     }
 
 

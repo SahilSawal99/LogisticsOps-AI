@@ -1,0 +1,10 @@
+# Dependencies — installed from package-lock.json, never committed.
+# They were tracked until LOG-002: 18,141 files against 20 real ones.
+node_modules/
+
+# Build output
+dist/
+
+# Local env
+.env
+.env.local
