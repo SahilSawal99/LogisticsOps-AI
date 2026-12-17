@@ -562,3 +562,15 @@ def test_an_unrecognised_internal_reason_falls_back_to_a_vague_phrase(client, mo
     assert body["answer_source_reason"] == (
         "a standard reply was used rather than a drafted one"
     )
+
+
+@pytest.mark.parametrize("message", [
+    "my child was cut by broken glass in the box",
+    "I was injured by the package",
+    "The parcel caught fire and burned my hand",
+])
+def test_an_injury_in_chat_is_critical_and_reaches_a_person(client, message):
+    """The phrasings the risk rules used to miss, end to end through the chat."""
+    body = post(client, message).json()
+    assert body["risk_level"] == "critical"
+    assert body["decision"] == "escalated"

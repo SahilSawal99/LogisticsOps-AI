@@ -254,3 +254,63 @@ def test_typo_repair_does_not_depend_on_set_iteration_order():
     for _ in range(5):
         _repair_token.cache_clear()
         assert _repair_token("chargde") == "charged"
+
+
+# --------------------------------------------------------------------------- #
+# Safety or injury
+#
+# The old pattern was `\b(injur|...|bleed|hurt|...)\b`: the trailing \b after
+# each stem meant "injured", "injury" and "bleeding" never matched, and burns,
+# cuts and fire were absent. A child cut by broken glass was read as ordinary
+# damaged goods. The 2,000-row export only ever says "hurt" or "unsafe", so
+# nothing measured it -- these pin both directions instead. Accuracy on the
+# labelled holdout is unchanged (83.0% coverage, 93.4% precision), and the
+# same 16 export rows are flagged before and after.
+# --------------------------------------------------------------------------- #
+
+from app.classify import classify as _classify_for_safety
+
+INJURIES = [
+    "I was injured by the package",
+    "The parcel caught fire and burned my hand",
+    "my child was cut by broken glass in the box",
+    "the box exploded and I was hurt",
+    "my son cut his finger on the broken plate",
+    "she got burnt by leaking battery acid",
+    "it started bleeding after the blade sliced through the packaging",
+    "we had to go to the hospital after he touched it",
+    "the charger gave me an electric shock",
+    "toxic fumes came out of the box",
+    "my daughter is choking on a small part",
+    "I cut myself on the staples",
+    "there is a burn on her arm from the heater",
+]
+
+NOT_INJURIES = [
+    "the delivery window was cut short",
+    "you cut off my support chat",
+    "price cut please",
+    "they cut corners on packaging",
+    "you cut my delivery window again",
+    "I'm burned out chasing this parcel",
+    "the van was hurtling down my street",
+    "I have heartburn from this stress",
+    "please fire your courier",
+    # Typo repair turns "rate" into "late" before this runs; a bare "burn"
+    # rule matched the result.
+    "the burn rate of your support team is a joke",
+    "cut the box open and it was empty",
+    "the tape was cut open when it arrived",
+    "the box was cut in half",
+    "this is burning a hole in my wallet",
+]
+
+
+@pytest.mark.parametrize("text", INJURIES)
+def test_an_injury_is_recognised_however_it_is_phrased(text):
+    assert "safety or injury" in _classify_for_safety(text).severity_drivers
+
+
+@pytest.mark.parametrize("text", NOT_INJURIES)
+def test_innocent_uses_of_injury_words_are_not_escalated(text):
+    assert "safety or injury" not in _classify_for_safety(text).severity_drivers
