@@ -173,7 +173,13 @@ regenerated.
 
 ```bash
 docker compose up        # postgres + backend + console on :8080
+npm run dev              # the public customer app on :5173, using that backend
 ```
+
+`npm run dev` proxies `/api/*` to the compose stack's nginx on :8080 (see
+`vite.config.ts`). Point it elsewhere with `DEV_API_TARGET`, e.g.
+`DEV_API_TARGET=http://localhost:8000 npm run dev` for a backend run with
+uvicorn directly.
 
 `docker-compose.yml` sets `APP_MODE=demo`, because its order data is stub
 data. It still requires `API_KEYS` — demo mode does not relax authentication.
