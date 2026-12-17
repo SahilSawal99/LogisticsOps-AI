@@ -7,6 +7,54 @@ import {
   Bot, RefreshCw, MessageSquare, Filter
 } from 'lucide-react';
 
+/**
+ * Where the agent lives.
+ *
+ * Empty means same origin, which is what a deployment behind one domain
+ * wants. Set VITE_API_URL at build time to point at a backend on another
+ * host. There is no default pointing at somebody's machine: an unset value
+ * must fail visibly rather than quietly talk to the wrong place.
+ */
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+
+/** LOG-001: REQUEST_TIMEOUT_SECONDS. A free-tier backend may be cold. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** The shape /api/chat returns. Mirrors ChatResponse in backend/app/schemas.py. */
+type ChatResponse = {
+  conversation_id: string;
+  answer: string;
+  decision: 'answered' | 'escalated' | 'needs_more_info' | 'unavailable';
+  risk_level: 'low' | 'medium' | 'high' | 'critical';
+  sources: { kind: string; id: string | null; detail: string | null; retrieved_at: string; source: string }[];
+  retrieved_at: string;
+  escalation: { case_reference: string; reason: string; status: string } | null;
+  needs_more_information: string[];
+  action_status: string;
+  ticket_id: string | null;
+};
+
+/** What the agent did, in words, for the reasoning panel. */
+function describeDecision(data: ChatResponse): string {
+  switch (data.decision) {
+    case 'answered':
+      return `Answered from ${data.sources.length} retrieved source(s). Risk assessed as ${data.risk_level}.`;
+    case 'escalated':
+      return `Routed to a person. Risk assessed as ${data.risk_level}; the agent does not answer this class of query unsupervised.`;
+    case 'needs_more_info':
+      return 'The agent needs something from the customer before it can go further, and has said what.';
+    case 'unavailable':
+      return 'A system the agent depends on could not be reached. No order data was guessed.';
+  }
+}
+
+const DECISION_LABEL: Record<ChatResponse['decision'], { text: string; className: string }> = {
+  answered: { text: 'Answered', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  escalated: { text: 'Sent to a person', className: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  needs_more_info: { text: 'Needs more detail', className: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  unavailable: { text: 'Service unavailable', className: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+};
+
 const MESSY_DATASET = [
   { id: "TICK-8021", email: "pkg lost! tracking #99214 says delivered but nothing at my porch. cost $120. I need this for my kid's birthday tomorrow!!", date: "10 mins ago", value: "$120.00" },
   { id: "TICK-8022", email: "Driver was extremely rude and literally threw my box onto the driveway. Fragile glass inside is completely shattered!! Order 55123.", date: "25 mins ago", value: "$340.50" },
@@ -18,7 +66,12 @@ const MESSY_DATASET = [
 export default function App() {
   const [activeTab, setActiveTab] = useState('agent');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [apiKey, setApiKey] = useState('');
+
+  // Kept across turns so the backend can hold context. Null until the first
+  // reply tells us which conversation this is.
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  // The last message that failed, so it can be retried without retyping.
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
   
   const [complaints] = useState(MESSY_DATASET);
   const [, setSelectedTicket] = useState<any>(null);
@@ -28,7 +81,7 @@ export default function App() {
   // without a human. It is deliberately not higher -- the approval gate is
   // on what a reply *commits*, so anything offering a refund above the limit
   // waits for a person. See policy.py in the backend.
-  const [resolvedRate, setResolvedRate] = useState(29.7);
+  const [resolvedRate] = useState(29.7);
 
   const [messages, setMessages] = useState<any[]>([
     {
@@ -74,133 +127,63 @@ export default function App() {
 
     try {
       let botResponseText = "";
+      let decision: ChatResponse['decision'] | null = null;
       let thoughtData: any = {
         reasoning: "Analyzing prompt intent against logistics database schema & resolution policy docs.",
         toolsUsed: ["NLP_IntentClassifier", "OrderDB_Search"],
         actions: ["Extracted entity references", "Calculated priority weight"]
       };
 
-      const systemPrompt = `You are the AI Customer Agent for a logistics company, handling a backlog of 2,000 messy delivery complaints.
-Be concise, professional, empathetic and specific. Use clean Markdown with clear headings and short bullets.
-When asked to draft an email, write the complete reply. When asked to triage, give category, priority and the recommended action.
-Never promise a refund or a replacement as a certainty: say what will be checked and when you will come back.`;
-
-      // Two ways to answer live, and the key never reaches a bundle in either.
+      // The agent lives on the backend. This sends the customer's message and
+      // renders whatever comes back -- it does not decide anything, and it
+      // does not have a fallback that invents an outcome.
       //
-      //   a visitor's own key  stays in their browser and goes straight to
-      //                        OpenRouter from there;
-      //   the site's key       lives in a Netlify environment variable and is
-      //                        used by netlify/functions/chat.mjs, which this
-      //                        calls. The browser never sees it.
-      //
-      // Hard-coding a key into this file would publish it: the bundle is a
-      // public URL and anyone can read it.
-      let answered = false;
+      // The replaced version had 51 lines of canned Markdown asserting
+      // "Automated Triage Complete", "$10 credit" and "Opened Carrier
+      // Investigation & Hold" whenever a model was unreachable. None of those
+      // things had happened. A reply claiming an action nobody took is worse
+      // than no reply, so there is no simulated branch any more: if the
+      // service cannot be reached the page says so.
+      const res = await fetch(`${API_BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          conversation_id: conversationId ?? undefined,
+        }),
+        // The backend may be cold-starting on a free tier.
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
 
-      try {
-        const res = apiKey
-          ? await fetch('https://openrouter.ai/api/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${apiKey}`,
-              },
-              body: JSON.stringify({
-                model: 'anthropic/claude-haiku-5.5',
-                max_tokens: 700,
-                temperature: 0.4,
-                reasoning: { enabled: false },
-                messages: [
-                  { role: 'system', content: systemPrompt },
-                  { role: 'user', content: text },
-                ],
-              }),
-            })
-          : await fetch('/api/demo-chat', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ system: systemPrompt, prompt: text }),
-            });
-
-        const data = await res.json();
-        const live = apiKey ? data?.choices?.[0]?.message?.content : data?.text;
-
-        if (res.ok && live) {
-          botResponseText = live;
-          thoughtData.toolsUsed.push(
-            apiKey ? 'OpenRouter (your key)' : 'Claude Haiku 5.5 via OpenRouter'
-          );
-          thoughtData.reasoning =
-            'Answered by the live model, with the grounding instructions above.';
-          answered = true;
-        } else if (data?.unavailable) {
-          // Expected, not an error: no key configured, rate limited, or the
-          // demo credit has run out. Fall through to the prepared answers and
-          // say why, rather than showing a failure.
-          thoughtData.reasoning = `${data.detail} Showing a prepared answer instead.`;
-        }
-      } catch {
-        thoughtData.reasoning =
-          'Could not reach the model. Showing a prepared answer instead.';
+      if (!res.ok) {
+        throw new Error(`The service answered ${res.status}.`);
       }
 
-      if (!answered) {
-        await new Promise(r => setTimeout(r, 1200));
+      const data: ChatResponse = await res.json();
+      setConversationId(data.conversation_id);
+      setFailedMessage(null);
 
-        const lower = text.toLowerCase();
-        if (lower.includes('triage') || lower.includes('batch') || lower.includes('2000') || lower.includes('fix')) {
-          botResponseText = `### 🚀 Automated Triage Complete for Batch #408
-
-I have scanned and categorized **2,000 unhandled customer complaints**. Here is the breakdown:
-
-| Issue Category | % of Total | Priority Level | Automated Action |
-| :--- | :---: | :---: | :--- |
-| **Unannounced Delays** | **45%** | Medium | Sent proactive tracking update + $10 credit |
-| **Missing / Lost Packages** | **24%** | High | Opened Carrier Investigation & Hold |
-| **Damaged Goods** | **15%** | Critical | Flagged for Human Review + Claim Form Sent |
-| **Billing & Extra Fees** | **11%** | Low | Auto-applied refund for unverified surcharges |
-| **Driver Conduct** | **5%** | Medium | Escalated to Dispatch Manager |
-
-#### Recommended Next Step:
-Would you like me to execute the **Auto-Reply Routine** for all 900 (45%) delay tickets now?`;
-          thoughtData.reasoning = "Batch triage trigger detected. Grouped 2,000 items into 5 primary semantic clusters based on TF-IDF + sentiment scores.";
-          thoughtData.toolsUsed.push("ClusteringEngine_v4", "TriageMatrix_Rules");
-          thoughtData.actions = ["Calculated priority breakdown", "Drafted immediate queue recommendations"];
-        } else if (lower.includes('damaged') || lower.includes('shattered') || lower.includes('rude')) {
-          botResponseText = `### ⚠️ High-Priority Escalation Detected
-
-**Ticket Reference:** \`TICK-8022\`  
-**Customer Issue:** Fragile glass shattered due to improper handling.  
-**Severity:** Critical (Physical damage + Driver conduct alert)
-
-#### Action Executed:
-1. **Status Updated:** Set to \`P1_HUMAN_ESCALATION\`
-2. **Insurance Claim:** Pre-filled Claims Form #CLM-9942 ($340.50)
-3. **Customer Communication:** Drafted formal apology note below.
-
----
-*Draft Email:*
-> "Dear Customer, We sincerely apologize for the damage to your recent delivery (Order #55123). We hold our delivery partners to strict standards and are conducting an internal dispatch review. A full replacement order has been authorized at zero cost. Reply with photos if available."`;
-          thoughtData.reasoning = "High severity keywords found ('shattered', 'fragile', 'rude'). Triggering immediate P1 policy workflow.";
-          thoughtData.toolsUsed.push("PolicyEngine_DamageClaim", "EmailGenerator_Template");
-          thoughtData.actions = ["Generated Claim Form #CLM-9942", "Reserved replacement SKU in warehouse"];
-        } else {
-          botResponseText = `I have processed your query: **"${text}"**.
-
-As the AI Customer Agent, I can:
-- **Run automated batch triage** on the 2,000 unanswered complaints.
-- **Lookup order status & tracking** from your simulated database.
-- **Draft empathetic resolution emails** adhering to your refund limits ($50 threshold).
-- **Generate executive operational summaries** for leadership.
-
-Try clicking one of the sample prompt chips above or type a specific ticket ID like \`TICK-8021\`.`;
-        }
-      }
+      botResponseText = data.answer;
+      thoughtData = {
+        reasoning: describeDecision(data),
+        toolsUsed: data.sources.map(
+          (s) => `${s.kind}${s.id ? `(${s.id})` : ''} · ${s.source}`
+        ),
+        actions: [
+          `Decision: ${data.decision}`,
+          `Risk: ${data.risk_level}`,
+          `Action taken: ${data.action_status}`,
+          ...(data.escalation ? [`Case ${data.escalation.case_reference}`] : []),
+          ...data.needs_more_information.map((m) => `Still needed: ${m}`),
+        ],
+      };
+      decision = data.decision;
 
       const botMsg = {
         id: Date.now() + 1,
         sender: 'assistant',
         text: botResponseText,
+        decision,
         thoughtProcess: thoughtData,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
@@ -213,10 +196,18 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
 
     } catch (err) {
       console.error(err);
+      // No invented outcome. The page says what failed and offers to try
+      // again; it never fills the gap with a result.
+      const reason =
+        err instanceof DOMException && err.name === 'TimeoutError'
+          ? 'The service did not answer within 15 seconds.'
+          : 'The service could not be reached.';
+      setFailedMessage(text);
       setMessages(prev => [...prev, {
         id: Date.now(),
         sender: 'assistant',
-        text: "**That request did not go through.** Check the API key, or clear it to use the built-in sample responses.",
+        decision: 'unavailable' as const,
+        text: `**${reason}** Nothing has been changed on your order. You can try again below.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }]);
     } finally {
@@ -225,15 +216,19 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
   };
 
   const handleRunFullBatchTriage = () => {
+    // The progress bar is a local animation and always was. What it must not
+    // do is end by asserting a result: the previous version raised the
+    // auto-resolved figure to 64.2% when the counter reached 2,000, which was
+    // a number from nowhere shown as a measurement. The rate stays at the
+    // figure the backend actually produces.
     setIsProcessingBatch(true);
     handleSendMessage("Run full automated triage and analysis on all 2,000 backlogged customer complaints.");
-    
-    let interval = setInterval(() => {
+
+    const interval = setInterval(() => {
       setProcessedCount(prev => {
         if (prev >= 2000) {
           clearInterval(interval);
           setIsProcessingBatch(false);
-          setResolvedRate(64.2);
           return 2000;
         }
         return prev + 140;
@@ -358,18 +353,23 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
             </div>
 
             <div className="p-3 bg-[#191919] rounded-xl border border-[#262626] space-y-2">
+              {/*
+                There is no key field any more. The model is called by the
+                backend, which holds the credential server-side -- a key typed
+                here would have been one more place for it to leak, and it
+                also let the browser choose which model answered.
+              */}
               <div className="flex items-center space-x-1.5 text-xs font-medium text-gray-300">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Live model key (optional)</span>
+                <span>Agent backend</span>
               </div>
-              <input
-                type="password"
-                placeholder="Paste an API key to answer live, or leave blank…"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-[#121212] border border-[#333] rounded text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500"
-              />
-              <p className="text-[10px] text-gray-500">Leave blank to use intelligent simulated local backend agent.</p>
+              <p className="text-[11px] text-gray-400 leading-relaxed">
+                Answers come from the triage service. Every reply says what was
+                decided, what it was based on, and when that was read.
+              </p>
+              <p className="text-[10px] text-gray-500">
+                {API_BASE ? `Connected to ${API_BASE}` : 'Same origin'}
+              </p>
             </div>
 
           </div>
@@ -498,9 +498,18 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
                             {msg.text}
                           </div>
                           
-                          <span className="text-[10px] text-gray-500 block px-1">
-                            {msg.timestamp} • AI Customer Agent
-                          </span>
+                          <div className="flex items-center gap-2 px-1">
+                            <span className="text-[10px] text-gray-500">
+                              {msg.timestamp} • AI Customer Agent
+                            </span>
+                            {msg.decision && DECISION_LABEL[msg.decision as ChatResponse['decision']] && (
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded border ${DECISION_LABEL[msg.decision as ChatResponse['decision']].className}`}
+                              >
+                                {DECISION_LABEL[msg.decision as ChatResponse['decision']].text}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -543,9 +552,22 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
 
                     <div className="flex items-center justify-between border-t border-[#282828] pt-2 px-2">
                       <div className="flex items-center space-x-2 text-xs text-gray-400">
-                        <span className="px-2 py-0.5 bg-[#262626] rounded text-[11px] font-mono text-gray-300">
-                          Shift + Enter for new line
-                        </span>
+                        {failedMessage ? (
+                          // Retry the message that failed, rather than making
+                          // the customer type it again.
+                          <button
+                            onClick={() => { const retry = failedMessage; setFailedMessage(null); handleSendMessage(retry); }}
+                            disabled={isTyping}
+                            className="px-2 py-0.5 bg-rose-500/15 border border-rose-500/30 text-rose-300 rounded text-[11px] flex items-center space-x-1 disabled:opacity-40"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Send that again</span>
+                          </button>
+                        ) : (
+                          <span className="px-2 py-0.5 bg-[#262626] rounded text-[11px] font-mono text-gray-300">
+                            Shift + Enter for new line
+                          </span>
+                        )}
                       </div>
 
                       <button

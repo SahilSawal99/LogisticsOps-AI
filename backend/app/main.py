@@ -41,14 +41,17 @@ from pydantic import BaseModel, Field
 from .agent import TriageAgent, build_data_quality_report
 from .audit import AuditLog
 from .auth import RequireAdmin, RequireApprover, RequireViewer
+from .chat import ChatService
 from .config import Settings, get_settings
-from .db import dispose_engine, healthcheck, init_models
+from .db import dispose_engine, get_sessionmaker, healthcheck, init_models
 from .logging_config import configure_logging, new_request_id, request_id_var
 from .inbound import InboundMessage, InboundRejected, get_adapter
 from .ingest import load_tickets, row_to_ticket
 from .knowledge import DocumentStore, sniff_file_type
 from .schemas import (
     ApprovalRequest,
+    ChatRequest,
+    ChatResponse,
     ComplaintTicket,
     IssueCategory,
     RouteDecision,
@@ -67,6 +70,9 @@ documents = DocumentStore()
 # history can only change the wording of a reply, never what it commits.
 agent = TriageAgent(history_provider=lambda ticket: store.customer_history(ticket))
 audit = AuditLog()
+# The customer-facing surface. Shares the agent, so there is one pipeline and
+# one set of guardrails rather than two that can drift apart.
+chat_service = ChatService(agent, get_settings())
 
 # Streaming responses must not be buffered by an intermediate proxy, or the UI
 # shows nothing until the stream closes.
@@ -376,6 +382,78 @@ async def config(
         "llm_drafting_enabled": settings.llm_drafting_enabled and settings.llm_enabled,
         "llm_budget_usd": settings.llm_budget_usd,
         "order_system_connected": False,
+    }
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat(request: ChatRequest) -> ChatResponse:
+    """
+    Ask the agent a question, as a customer.
+
+    **Deliberately unauthenticated**, like the inbound webhooks: this is the
+    public surface a customer reaches, and requiring an operator key would
+    make it unusable for the thing it exists for. What protects it is that it
+    can only ever read, and that nothing it returns is privileged until
+    ownership is verified.
+
+    **Nothing in the request changes how the agent behaves.** `ChatRequest`
+    has no field for a system prompt, a role, a model or a temperature, so
+    there is nowhere to put one. A message that reads like an instruction is
+    treated as complaint text, flagged by `injection.py`, and routed to a
+    person.
+
+    Always answers with a `decision`. A provider that is down, a model that is
+    unreachable and a case that could not be created are all answers, not
+    errors: the customer is owed a reply either way.
+    """
+    return await chat_service.answer(request)
+
+
+@app.get("/api/chat/{conversation_id}")
+async def chat_history(
+    conversation_id: str,
+    _: RequireViewer,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """
+    A conversation's turns, for an operator.
+
+    Operator-only, unlike posting to it: reading somebody's thread back needs
+    a key, and a conversation id is not proof of anything.
+    """
+    from sqlalchemy import select
+
+    from .db_models import ChatMessageRow, ConversationRow
+
+    async with get_sessionmaker()() as session:
+        conversation = await session.get(ConversationRow, conversation_id)
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="No such conversation")
+        rows = (
+            await session.execute(
+                select(ChatMessageRow)
+                .where(ChatMessageRow.conversation_id == conversation_id)
+                .order_by(ChatMessageRow.at, ChatMessageRow.id)
+                .limit(limit)
+            )
+        ).scalars().all()
+
+    return {
+        "conversation_id": conversation_id,
+        "created_at": conversation.created_at,
+        "order_ref": conversation.order_ref,
+        "ownership_verified": conversation.ownership_verified,
+        "messages": [
+            {
+                "at": m.at,
+                "role": m.role,
+                "content": m.content,
+                "decision": m.decision,
+                "risk_level": m.risk_level,
+                "ticket_id": m.ticket_id,
+            }
+            for m in rows
+        ],
     }
 
 

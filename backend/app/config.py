@@ -157,6 +157,31 @@ class Settings(BaseSettings):
     # return customer data and can approve a refund.
     api_keys: str = ""
 
+    # --- LOG-001 thresholds -------------------------------------------------
+    # The ticket's defaults, as configuration rather than constants. Currency
+    # is named explicitly: the generated export is in USD and stays that way,
+    # so a limit and a value can only be compared once both are in the same
+    # unit. `money.py` does that conversion and refuses to guess a rate.
+    operating_currency: str = "INR"
+
+    # A refund above this needs a human, whatever else is true.
+    refund_approval_limit: float = 5000.0
+    # An order at or above this is flagged for review on any dispute or claim.
+    high_value_order: float = 20000.0
+
+    # Per customer query, across the whole pipeline. Not the retry budget of a
+    # single call, which is llm_max_attempts.
+    max_llm_calls_per_query: int = 3
+
+    # One timeout for outbound providers and the model, per the ticket.
+    request_timeout_seconds: float = 15.0
+
+    # --- Chat ---------------------------------------------------------------
+    # How many earlier turns are replayed to the model. Bounded because a
+    # conversation has no natural end and the context window does.
+    chat_history_turns: int = 8
+    chat_max_message_chars: int = 4000
+
     # --- Agent policy -------------------------------------------------------
     # Any remedy above this value, in the customer's own currency, goes to a human.
     max_auto_approval_value: float = 50.0
