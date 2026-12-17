@@ -80,32 +80,71 @@ export default function App() {
         actions: ["Extracted entity references", "Calculated priority weight"]
       };
 
-      if (apiKey) {
-        const systemPrompt = `You are the AI Customer Agent for a logistics company, handling a backlog of 2,000 messy delivery complaints. 
-Be concise, highly professional, empathetic, and action-oriented. Format your outputs using clean Markdown with clear headings and key bullet points. 
-When asked to fix or draft emails, provide complete, polished customer support responses. When asked to triage, show category, priority, and recommended action.`;
+      const systemPrompt = `You are the AI Customer Agent for a logistics company, handling a backlog of 2,000 messy delivery complaints.
+Be concise, professional, empathetic and specific. Use clean Markdown with clear headings and short bullets.
+When asked to draft an email, write the complete reply. When asked to triage, give category, priority and the recommended action.
+Never promise a refund or a replacement as a certainty: say what will be checked and when you will come back.`;
 
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-        const payload = {
-          contents: [{ parts: [{ text: text }] }],
-          systemInstruction: { parts: [{ text: systemPrompt }] }
-        };
+      // Two ways to answer live, and the key never reaches a bundle in either.
+      //
+      //   a visitor's own key  stays in their browser and goes straight to
+      //                        OpenRouter from there;
+      //   the site's key       lives in a Netlify environment variable and is
+      //                        used by netlify/functions/chat.mjs, which this
+      //                        calls. The browser never sees it.
+      //
+      // Hard-coding a key into this file would publish it: the bundle is a
+      // public URL and anyone can read it.
+      let answered = false;
 
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+      try {
+        const res = apiKey
+          ? await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: JSON.stringify({
+                model: 'anthropic/claude-haiku-5.5',
+                max_tokens: 700,
+                temperature: 0.4,
+                reasoning: { enabled: false },
+                messages: [
+                  { role: 'system', content: systemPrompt },
+                  { role: 'user', content: text },
+                ],
+              }),
+            })
+          : await fetch('/api/demo-chat', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ system: systemPrompt, prompt: text }),
+            });
 
         const data = await res.json();
-        if (data.candidates && data.candidates[0]?.content?.parts[0]?.text) {
-          botResponseText = data.candidates[0].content.parts[0].text;
-          thoughtData.toolsUsed.push("Claude via OpenRouter");
-          thoughtData.reasoning = "Query processed via live LLM endpoint with grounding instructions.";
-        } else {
-          throw new Error("Invalid API response");
+        const live = apiKey ? data?.choices?.[0]?.message?.content : data?.text;
+
+        if (res.ok && live) {
+          botResponseText = live;
+          thoughtData.toolsUsed.push(
+            apiKey ? 'OpenRouter (your key)' : 'Claude Haiku 5.5 via OpenRouter'
+          );
+          thoughtData.reasoning =
+            'Answered by the live model, with the grounding instructions above.';
+          answered = true;
+        } else if (data?.unavailable) {
+          // Expected, not an error: no key configured, rate limited, or the
+          // demo credit has run out. Fall through to the prepared answers and
+          // say why, rather than showing a failure.
+          thoughtData.reasoning = `${data.detail} Showing a prepared answer instead.`;
         }
-      } else {
+      } catch {
+        thoughtData.reasoning =
+          'Could not reach the model. Showing a prepared answer instead.';
+      }
+
+      if (!answered) {
         await new Promise(r => setTimeout(r, 1200));
 
         const lower = text.toLowerCase();
