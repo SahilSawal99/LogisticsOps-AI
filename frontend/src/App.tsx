@@ -47,6 +47,7 @@ import type {
   TriageOverview,
 } from './types'
 import {
+  channelLabel,
   BRUTAL,
   CATEGORY,
   Chip,
@@ -126,7 +127,7 @@ export default function App() {
         {/* The same text and surface colours as the signed-in app. Rendering
             SignIn outside this wrapper left it inheriting the browser default
             against the cream background, which read as washed out. */}
-        <div className="min-h-screen bg-yellow-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
+        <div className="min-h-screen bg-paper text-ink dark:bg-gray-900 dark:text-gray-100">
           <SignIn onSubmit={loadConfig} />
         </div>
       </div>
@@ -135,18 +136,18 @@ export default function App() {
 
   return (
     <div className={`min-h-screen ${dark ? 'dark' : ''}`}>
-      <div className="min-h-screen bg-yellow-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
-        <header className={`${BRUTAL.border} border-x-0 border-t-0 bg-blue-400`}>
+      <div className="min-h-screen bg-paper text-ink dark:bg-gray-900 dark:text-gray-100">
+        <header className={`${BRUTAL.border} border-x-0 border-t-0 bg-[#9dc3f7]`}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-4 py-4">
             <div className="flex items-center gap-3">
               <div className="border-4 border-black bg-white p-2">
                 <Activity className="h-6 w-6 text-black" />
               </div>
               <div>
-                <h1 className="text-xl font-black uppercase leading-none text-black">
+                <h1 className="font-display text-h1 font-extrabold leading-none tracking-tight text-ink">
                   Complaint triage
                 </h1>
-                <p className="text-xs font-bold text-black/70">
+                <p className="text-label font-medium text-ink/75">
                   2,000 delivery complaints, sorted and routed
                 </p>
               </div>
@@ -186,10 +187,10 @@ export default function App() {
                 key={key}
                 onClick={() => setTab(key)}
                 aria-current={tab === key ? 'page' : undefined}
-                className={`flex items-center gap-2 border-4 border-black px-3 py-2 text-sm font-black uppercase ${
+                className={`flex items-center gap-2 border-4 border-black px-3 py-2 font-display text-h3 font-bold tracking-tight ${
                   tab === key
                     ? 'bg-white text-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]'
-                    : 'bg-blue-300 text-black/70 hover:bg-white'
+                    : 'bg-blue-200 text-ink hover:bg-white'
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -238,17 +239,17 @@ function SignIn({ onSubmit }: { onSubmit: () => void }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-yellow-50 p-4 dark:bg-gray-900">
+    <div className="flex min-h-screen items-center justify-center bg-paper p-4 dark:bg-gray-900">
       <form
         onSubmit={submit}
         className={`w-full max-w-md ${BRUTAL.card} ${BRUTAL.border} ${BRUTAL.shadow} p-6`}
       >
-        <h1 className="text-xl font-black uppercase">Complaint triage</h1>
+        <h1 className="font-display text-h2 font-bold tracking-tight">Complaint triage</h1>
         <p className="mt-2 text-sm">
           This dashboard shows customer complaints and can approve replies that
           commit money, so it needs your operator key.
         </p>
-        <label className="mt-4 block text-xs font-black uppercase" htmlFor="api-key">
+        <label className="mt-4 block text-micro font-semibold uppercase tracking-wider" htmlFor="api-key">
           Operator key
         </label>
         <input
@@ -264,7 +265,7 @@ function SignIn({ onSubmit }: { onSubmit: () => void }) {
         <button
           type="submit"
           disabled={busy || !value.trim()}
-          className={`mt-4 w-full ${BRUTAL.border} bg-blue-400 p-2 text-sm font-black uppercase text-black disabled:opacity-50`}
+          className={`mt-4 w-full ${BRUTAL.border} bg-blue-400 p-2 font-display text-h3 font-bold tracking-tight text-black disabled:opacity-50`}
         >
           {busy ? 'Checking…' : 'Sign in'}
         </button>
@@ -399,7 +400,7 @@ function InboxView({ config }: { config: AgentConfig | null }) {
               onChange={(event) =>
                 update({ category: (event.target.value || undefined) as IssueCategory | undefined })
               }
-              className="border-2 border-black bg-white px-2 py-1 text-xs font-black uppercase dark:bg-gray-700"
+              className="border-2 border-ink dark:border-gray-600 bg-white px-2.5 py-1.5 text-meta font-medium dark:bg-gray-700"
             >
               <option value="">All categories</option>
               {(Object.keys(CATEGORY) as IssueCategory[]).map((key) => (
@@ -414,7 +415,7 @@ function InboxView({ config }: { config: AgentConfig | null }) {
               onChange={(event) =>
                 update({ route: (event.target.value || undefined) as RouteDecision | undefined })
               }
-              className="border-2 border-black bg-white px-2 py-1 text-xs font-black uppercase dark:bg-gray-700"
+              className="border-2 border-ink dark:border-gray-600 bg-white px-2.5 py-1.5 text-meta font-medium dark:bg-gray-700"
             >
               <option value="">All routes</option>
               {(Object.keys(ROUTE) as RouteDecision[]).map((key) => (
@@ -424,7 +425,7 @@ function InboxView({ config }: { config: AgentConfig | null }) {
               ))}
             </select>
 
-            <label className="flex items-center gap-1 border-2 border-black bg-white px-2 py-1 text-xs font-black uppercase dark:bg-gray-700">
+            <label className="flex items-center gap-2 border-2 border-ink dark:border-gray-600 bg-white px-2.5 py-1.5 text-meta font-medium dark:bg-gray-700">
               <input
                 type="checkbox"
                 checked={!filters.include_duplicates}
@@ -433,7 +434,7 @@ function InboxView({ config }: { config: AgentConfig | null }) {
               Hide repeats
             </label>
 
-            <label className="flex items-center gap-2 border-2 border-black bg-white px-2 py-1 text-xs font-black uppercase dark:bg-gray-700">
+            <label className="flex items-center gap-2 border-2 border-ink dark:border-gray-600 bg-white px-2.5 py-1.5 text-meta font-medium tabular-nums dark:bg-gray-700">
               Severity ≥ {filters.min_severity.toFixed(1)}
               <input
                 type="range"
@@ -533,21 +534,21 @@ function TicketRow({
         <Chip className={category.chip}>{category.label}</Chip>
         <Chip className={route.chip}>{route.label}</Chip>
         <Chip className={severityTone(ticket.severity)}>sev {ticket.severity.toFixed(2)}</Chip>
-        {ticket.duplicate_of && <Chip className="bg-gray-300">repeat contact</Chip>}
+        {ticket.duplicate_of && <Chip className="bg-gray-300 text-ink">Repeat contact</Chip>}
         <span className="ml-auto text-xs font-bold opacity-60">
           {ticket.order_ref ?? 'no order ref'}
         </span>
       </div>
 
-      <p className="mt-2 line-clamp-2 text-sm font-medium">
+      <p className="mt-2 line-clamp-2 text-body">
         {ticket.text || <span className="italic opacity-60">(empty message)</span>}
       </p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-bold opacity-60">
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-meta text-ink-soft dark:text-gray-400">
         <span>{ticket.customer_name ?? 'name unknown'}</span>
         <span>{formatWhen(ticket.received_at)}</span>
         <span>{formatMoney(ticket.order_value, ticket.currency)}</span>
-        <span className="uppercase">{ticket.channel}</span>
+        <span>{channelLabel(ticket.channel)}</span>
       </div>
     </button>
   )
@@ -571,8 +572,8 @@ function TicketDetail({
     <Panel className="p-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-black uppercase opacity-60">{ticket.id}</div>
-          <h2 className="text-lg font-black leading-tight">
+          <div className="text-micro font-semibold uppercase tracking-wider text-ink-soft dark:text-gray-400">{ticket.id}</div>
+          <h2 className="font-display text-h2 font-bold leading-tight tracking-tight">
             {ticket.subject || 'No subject'}
           </h2>
         </div>
@@ -603,7 +604,7 @@ function TicketDetail({
 
       {ticket.data_issues.length > 0 && (
         <div className="mt-3">
-          <div className="text-xs font-black uppercase opacity-60">Problems in this row</div>
+          <div className="text-micro font-semibold uppercase tracking-wider text-ink-soft dark:text-gray-400">Problems in this row</div>
           <div className="mt-1 flex flex-wrap gap-1">
             {ticket.data_issues.map((issue) => (
               <Chip key={issue} className="bg-orange-200">
@@ -616,7 +617,7 @@ function TicketDetail({
 
       {ticket.route_reason && (
         <div className="mt-3 border-2 border-black bg-yellow-100 p-3 text-sm font-medium text-black">
-          <div className="text-xs font-black uppercase">Why it was routed this way</div>
+          <div className="text-micro font-semibold uppercase tracking-wider">Why it was routed this way</div>
           <p className="mt-1">{ticket.route_reason}</p>
         </div>
       )}
@@ -624,7 +625,7 @@ function TicketDetail({
       <button
         onClick={() => stream.run(`/api/triage/ticket/${encodeURIComponent(ticket.id)}/stream`)}
         disabled={stream.running}
-        className="mt-4 flex w-full items-center justify-center gap-2 border-4 border-black bg-emerald-400 px-4 py-2 text-sm font-black uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-emerald-300 disabled:opacity-50"
+        className="mt-4 flex w-full items-center justify-center gap-2 border-4 border-black bg-emerald-400 px-4 py-2 font-display text-h3 font-bold tracking-tight text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-emerald-300 disabled:opacity-50"
       >
         {stream.running ? <Spinner label="Running…" /> : <><Play className="h-4 w-4" /> Re-run the agent</>}
       </button>
@@ -637,7 +638,7 @@ function TicketDetail({
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="border-2 border-black p-2">
-      <dt className="text-[10px] uppercase opacity-60">{label}</dt>
+      <dt className="text-micro uppercase tracking-wider text-ink-soft dark:text-gray-400">{label}</dt>
       <dd className="truncate" title={value}>
         {value}
       </dd>
@@ -668,7 +669,7 @@ function AdHocTriage({ config }: { config: AgentConfig | null }) {
     <Panel className="p-4">
       <button
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 text-left text-sm font-black uppercase"
+        className="flex w-full items-center gap-2 text-left font-display text-h3 font-bold tracking-tight"
       >
         {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         Triage a new complaint
@@ -712,7 +713,7 @@ function AdHocTriage({ config }: { config: AgentConfig | null }) {
           <button
             onClick={submit}
             disabled={stream.running || !text.trim()}
-            className="flex w-full items-center justify-center gap-2 border-4 border-black bg-blue-400 px-4 py-2 text-sm font-black uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-blue-300 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 border-4 border-black bg-blue-400 px-4 py-2 font-display text-h3 font-bold tracking-tight text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-blue-300 disabled:opacity-50"
           >
             {stream.running ? <Spinner label="Triaging…" /> : <><Play className="h-4 w-4" /> Triage it</>}
           </button>
@@ -896,7 +897,7 @@ function AgentTrace({ stream }: { stream: StreamState }) {
 
           {thought.tool_calls.map((call) => (
             <details key={call.tool_name} className="mt-2 border-2 border-black bg-gray-50 p-2 dark:bg-gray-700">
-              <summary className="cursor-pointer text-xs font-black uppercase">
+              <summary className="cursor-pointer text-micro font-semibold uppercase tracking-wider">
                 {call.tool_name}
                 {call.status === 'failed' && <span className="ml-2 text-red-600">failed</span>}
               </summary>
@@ -913,7 +914,7 @@ function AgentTrace({ stream }: { stream: StreamState }) {
 
       {stream.route && (
         <div className={`border-4 border-black p-3 ${routeOf(stream.route.route).chip}`}>
-          <div className="text-xs font-black uppercase">
+          <div className="text-micro font-semibold uppercase tracking-wider">
             Decision: {routeOf(stream.route.route).label}
           </div>
           <p className="mt-1 text-sm font-medium">{stream.route.reason}</p>
@@ -926,7 +927,7 @@ function AgentTrace({ stream }: { stream: StreamState }) {
 
       {stream.final && stream.final.next_actions.length > 0 && (
         <div className="border-2 border-black p-3">
-          <div className="text-xs font-black uppercase opacity-60">Next steps</div>
+          <div className="text-micro font-semibold uppercase tracking-wider text-ink-soft dark:text-gray-400">Next steps</div>
           <ul className="mt-1 list-inside list-disc text-sm font-medium">
             {stream.final.next_actions.map((action) => (
               <li key={action}>{action}</li>
@@ -972,7 +973,7 @@ function DraftCard({
           draft has to take the guardrail on trust. */}
       {wasOverruled && (
         <details className="mt-2 border-2 border-red-500 bg-red-50 p-2 dark:bg-red-950">
-          <summary className="cursor-pointer text-xs font-black uppercase text-red-700 dark:text-red-300">
+          <summary className="cursor-pointer text-micro font-semibold uppercase tracking-wider text-red-700 dark:text-red-300">
             guardrails rejected the model&apos;s draft — using the template instead
           </summary>
           <ul className="mt-2 list-disc pl-5 text-xs">
@@ -992,8 +993,8 @@ function DraftCard({
         <div className="mt-2 text-xs italic opacity-70">{provenance.reason}</div>
       )}
 
-      <div className="mt-2 text-sm font-black">{draft.subject}</div>
-      <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-sm leading-relaxed">
+      <div className="mt-2 font-display text-h3 font-bold tracking-tight">{draft.subject}</div>
+      <pre className="mt-1 whitespace-pre-wrap break-words font-sans text-body">
         {draft.body}
       </pre>
     </div>
@@ -1037,7 +1038,7 @@ function DataQualityView() {
   return (
     <div className="space-y-6">
       <Panel className="p-4">
-        <h2 className="text-lg font-black uppercase">What is wrong with the export</h2>
+        <h2 className="font-display text-h2 font-bold tracking-tight">What is wrong with the export</h2>
         <p className={`mt-1 text-sm ${BRUTAL.muted}`}>
           Worth reading before any other number on this dashboard. Every figure
           below comes from the client's own file.
@@ -1074,7 +1075,7 @@ function DataQualityView() {
       </div>
 
       <Panel className="p-4">
-        <h3 className="text-sm font-black uppercase">Every defect found, by count</h3>
+        <h3 className="font-display text-h3 font-bold tracking-tight">Every defect found, by count</h3>
         <table className="mt-3 w-full text-sm">
           <thead>
             <tr className="border-b-2 border-black text-left text-xs uppercase">
@@ -1160,7 +1161,7 @@ function ReviewQueueView() {
     <div className="space-y-4">
       <Panel className="flex flex-wrap items-center gap-3 p-4">
         <div>
-          <h2 className="text-lg font-black uppercase">Review queue</h2>
+          <h2 className="font-display text-h2 font-bold tracking-tight">Review queue</h2>
           <p className={`text-sm ${BRUTAL.muted}`}>
             {loading ? 'Loading…' : `${total.toLocaleString()} awaiting a decision`} ·
             highest value first
@@ -1168,7 +1169,7 @@ function ReviewQueueView() {
         </div>
         <button
           onClick={load}
-          className="ml-auto flex items-center gap-2 border-4 border-black bg-white px-3 py-2 text-xs font-black uppercase dark:bg-gray-700"
+          className="ml-auto flex items-center gap-2 border-4 border-black bg-white px-3 py-2 text-micro font-semibold uppercase tracking-wider dark:bg-gray-700"
         >
           <RefreshCw className="h-4 w-4" /> Refresh
         </button>
@@ -1233,7 +1234,7 @@ function ApprovalCard({
           )}
           <button
             onClick={() => setEditing((value) => !value)}
-            className="mt-2 border-2 border-black px-2 py-1 text-xs font-black uppercase"
+            className="mt-2 border-2 border-black px-2 py-1 text-micro font-semibold uppercase tracking-wider"
           >
             {editing ? 'Preview' : 'Edit the reply'}
           </button>
@@ -1248,14 +1249,14 @@ function ApprovalCard({
         <button
           onClick={() => act(true)}
           disabled={busy}
-          className="flex flex-1 items-center justify-center gap-2 border-4 border-black bg-emerald-400 px-3 py-2 text-sm font-black uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] disabled:opacity-50"
+          className="flex flex-1 items-center justify-center gap-2 border-4 border-black bg-emerald-400 px-3 py-2 font-display text-h3 font-bold tracking-tight text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] disabled:opacity-50"
         >
           <Check className="h-4 w-4" /> Approve
         </button>
         <button
           onClick={() => act(false)}
           disabled={busy}
-          className="flex flex-1 items-center justify-center gap-2 border-4 border-black bg-red-400 px-3 py-2 text-sm font-black uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] disabled:opacity-50"
+          className="flex flex-1 items-center justify-center gap-2 border-4 border-black bg-red-400 px-3 py-2 font-display text-h3 font-bold tracking-tight text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] disabled:opacity-50"
         >
           <X className="h-4 w-4" /> Reject
         </button>
@@ -1331,14 +1332,14 @@ function ReferenceDataView() {
   return (
     <div className="space-y-6">
       <Panel className="p-4">
-        <h2 className="text-lg font-black uppercase">Reference data</h2>
+        <h2 className="font-display text-h2 font-bold tracking-tight">Reference data</h2>
         <p className={`mt-1 text-sm ${BRUTAL.muted}`}>
           Upload the client's order exports or policy tables (.csv, .tsv, .xlsx,
           .xls, .sql) to search them. Search returns the matching rows and how close
           the match is — it does not write a summary of them.
         </p>
 
-        <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 border-4 border-black bg-blue-400 px-4 py-2 text-sm font-black uppercase text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+        <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 border-4 border-black bg-blue-400 px-4 py-2 font-display text-h3 font-bold tracking-tight text-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
           <Upload className="h-4 w-4" />
           {busy ? 'Indexing…' : 'Choose a file'}
           <input
@@ -1369,7 +1370,7 @@ function ReferenceDataView() {
           <button
             onClick={search}
             disabled={searching || !question.trim()}
-            className="flex items-center gap-2 border-4 border-black bg-white px-3 py-2 text-xs font-black uppercase disabled:opacity-50 dark:bg-gray-700"
+            className="flex items-center gap-2 border-4 border-black bg-white px-3 py-2 text-micro font-semibold uppercase tracking-wider disabled:opacity-50 dark:bg-gray-700"
           >
             <FileSearch className="h-4 w-4" /> Search
           </button>
@@ -1384,7 +1385,7 @@ function ReferenceDataView() {
         <div className="mt-3 space-y-2">
           {matches.map((match, index) => (
             <div key={`${match.document_id}-${index}`} className="border-2 border-black p-2">
-              <div className="flex items-center gap-2 text-xs font-black uppercase opacity-70">
+              <div className="flex items-center gap-2 text-micro font-semibold uppercase tracking-wider opacity-70">
                 <span>{match.file_name ?? 'unknown file'}</span>
                 {match.distance !== null && <span>distance {match.distance}</span>}
               </div>
@@ -1397,7 +1398,7 @@ function ReferenceDataView() {
       </Panel>
 
       <Panel className="p-4">
-        <h3 className="text-sm font-black uppercase">Indexed files</h3>
+        <h3 className="font-display text-h3 font-bold tracking-tight">Indexed files</h3>
         {documents.length === 0 ? (
           <p className={`mt-2 text-sm ${BRUTAL.muted}`}>Nothing indexed yet.</p>
         ) : (
@@ -1407,7 +1408,7 @@ function ReferenceDataView() {
                 key={document.document_id}
                 className="flex flex-wrap items-center gap-2 border-2 border-black p-2 text-sm"
               >
-                <span className="font-black">{document.file_name}</span>
+                <span className="font-semibold">{document.file_name}</span>
                 <span className="opacity-60">
                   {document.row_count ?? 0} rows · {document.chunk_total ?? 0} extracts
                 </span>

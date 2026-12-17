@@ -11,13 +11,51 @@ import React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import type { DataIssue, IssueCategory, RouteDecision, StepStatus } from './types'
 
+/**
+ * The console's visual vocabulary.
+ *
+ * The look is deliberate and stays: heavy frames, flat colour, no gradients.
+ * What changed is that it now has *levels*. Before, 16 elements carried
+ * `border-4` and 46 carried `font-black`, so every card and every word shouted
+ * at the same volume and the eye had nothing to sort by. A dashboard is
+ * scanned, not read, and scanning needs contrast of emphasis, not just of
+ * colour.
+ *
+ * Borders by role:
+ *   frame   the one container that owns a region
+ *   edge    repeated cards inside it
+ *   hair    dividers between rows of the same thing
+ */
 export const BRUTAL = {
-  border: 'border-4 border-black dark:border-gray-500',
-  shadow: 'shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] dark:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.6)]',
-  shadowSm: 'shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] dark:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.6)]',
+  // Containers that own a region of the page.
+  border: 'border-[3px] border-ink dark:border-gray-500',
+  // Repeated cards within a region: present, but quieter than their frame.
+  edge: 'border-2 border-ink/85 dark:border-gray-600',
+  // Dividers.
+  hair: 'border border-ink/15 dark:border-gray-700',
+
+  shadow: 'shadow-[4px_4px_0px_0px_rgba(26,26,24,1)] dark:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.6)]',
+  shadowSm: 'shadow-[2px_2px_0px_0px_rgba(26,26,24,1)] dark:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.6)]',
+
   card: 'bg-white dark:bg-gray-800',
-  text: 'text-gray-900 dark:text-gray-100',
-  muted: 'text-gray-600 dark:text-gray-400',
+  text: 'text-ink dark:text-gray-100',
+  // 7.3:1 on the page background: comfortably readable, still clearly secondary.
+  muted: 'text-ink-soft dark:text-gray-400',
+
+  /**
+   * The small tracked caps used for field labels and eyebrows.
+   *
+   * Uppercase is slower to read because it removes the word-shape cues the eye
+   * uses, so it is confined to short labels that are recognised rather than
+   * read. Headings, buttons and anything a customer wrote are sentence case.
+   */
+  eyebrow: 'text-micro font-semibold uppercase tracking-wider',
+  /** Section headings. */
+  heading: 'font-display text-h3 font-bold tracking-tight',
+  /** Figures in tiles and tables: digits that line up in columns. */
+  figure: 'font-display text-figure font-extrabold tabular-nums',
+  /** Any number in a column. */
+  numeric: 'tabular-nums',
 }
 
 // One definition per category, covering every value the backend can return.
@@ -37,6 +75,29 @@ export const ROUTE: Record<RouteDecision, { label: string; chip: string; hex: st
   human_escalation: { label: 'Escalated', chip: 'bg-red-400 text-black', hex: '#ef4444' },
   no_action: { label: 'No action', chip: 'bg-gray-300 text-black', hex: '#9ca3af' },
 }
+
+/**
+ * Channel names as a person would say them.
+ *
+ * The backend's values are enum keys -- `phone_note`, `web_form` -- and the UI
+ * was printing them uppercased, so the queue read PHONE_NOTE and WEB_FORM.
+ * That is the database's vocabulary shown to a support agent.
+ */
+export const CHANNEL_LABEL: Record<string, string> = {
+  email: 'Email',
+  twitter: 'Twitter',
+  chat: 'Live chat',
+  phone_note: 'Phone note',
+  web_form: 'Web form',
+  whatsapp: 'WhatsApp',
+  sms: 'SMS',
+  unknown: 'Unknown',
+}
+
+export const channelLabel = (value: string | null | undefined): string =>
+  CHANNEL_LABEL[(value ?? '').toLowerCase()] ??
+  // Anything new from a provider still reads as words, not as a key.
+  (value ?? 'Unknown').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
 
 /** Plain-English labels for the export's defects. */
 export const DATA_ISSUE_LABEL: Record<DataIssue, string> = {
@@ -108,7 +169,7 @@ export function Chip({
   return (
     <span
       title={title}
-      className={`inline-block border-2 border-black px-2 py-0.5 text-xs font-black uppercase tracking-tight ${className}`}
+      className={`inline-block border-2 border-black px-2 py-0.5 text-micro font-semibold uppercase tracking-wider tracking-tight ${className}`}
     >
       {children}
     </span>
@@ -142,8 +203,8 @@ export function StatTile({
 }) {
   return (
     <div className={`${tone} ${BRUTAL.border} ${BRUTAL.shadow} p-4`}>
-      <div className="text-xs font-black uppercase tracking-wide opacity-70">{label}</div>
-      <div className="mt-1 text-3xl font-black tabular-nums leading-none">{value}</div>
+      <div className="text-micro font-semibold uppercase tracking-wider text-ink-soft dark:text-gray-400">{label}</div>
+      <div className="mt-1 font-display text-figure font-extrabold tabular-nums tabular-nums leading-none">{value}</div>
       {sub && <div className="mt-1 text-xs font-bold opacity-70">{sub}</div>}
     </div>
   )
@@ -171,13 +232,13 @@ export function ErrorBanner({
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
         <div className="flex-1">
-          <div className="text-sm font-black uppercase">Something went wrong</div>
+          <div className="font-display text-h3 font-bold tracking-tight">Something went wrong</div>
           <div className="mt-1 break-words text-sm font-medium">{error}</div>
         </div>
         {onRetry && (
           <button
             onClick={onRetry}
-            className="border-2 border-black bg-white px-3 py-1 text-xs font-black uppercase hover:bg-gray-100"
+            className="border-2 border-black bg-white px-3 py-1 text-micro font-semibold uppercase tracking-wider hover:bg-gray-100"
           >
             Retry
           </button>
@@ -190,7 +251,7 @@ export function ErrorBanner({
 export function EmptyState({ title, detail }: { title: string; detail?: string }) {
   return (
     <div className={`${BRUTAL.border} border-dashed p-8 text-center ${BRUTAL.muted}`}>
-      <div className="text-sm font-black uppercase">{title}</div>
+      <div className="font-display text-h3 font-bold tracking-tight">{title}</div>
       {detail && <div className="mt-1 text-sm">{detail}</div>}
     </div>
   )
