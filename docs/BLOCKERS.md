@@ -185,3 +185,24 @@ needs one. A code that is generated but never delivered verifies nothing.
 is already enforced), and leave `otp` as the production default — under which
 protected order data stays unreachable until a provider is configured. Not
 started; this is Phase 2's work.
+
+---
+
+## 9. The risk rules miss common ways of describing an injury
+
+**Found 18 December 2026, while testing that an escalation is never
+downgraded.** Not a blocker in the external-dependency sense — it is a gap in
+`classify.py`, recorded here so it is not lost before it is fixed.
+
+| message | flagged "safety or injury"? |
+|---|---|
+| "the box exploded and I was **hurt**" | yes — critical |
+| "I was **injured** by the package" | **no** |
+| "caught fire and **burned** my hand" | **no** |
+| "my child was **cut** by broken glass in the box" | **no**, and classed as ordinary damaged goods |
+
+The last row is the dangerous one: a child's injury read as routine damage can
+be routed for an automatic reply. Widening the patterns is the fix, but those
+patterns also drive the classifier accuracy CI gates on (0.80 / 0.91), so it
+needs its own change with the evaluation re-run — "cut" and "burn" have
+innocent senses ("cut off", "price cut") that must not escalate every message.

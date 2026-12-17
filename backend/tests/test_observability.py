@@ -228,3 +228,16 @@ async def test_the_decision_and_its_entry_commit_together(monkeypatch):
     assert (await store.get("T-OK")).status == TicketStatus.AUTO_RESOLVED
 
     await db.dispose_engine()
+
+
+def test_the_suite_never_holds_a_real_model_key():
+    """
+    The app's LLM client is built when `app.main` is imported, during
+    collection. If it ever sees a real key, every test message the rules cannot
+    classify becomes a real, billed provider call -- which happened. This pins
+    that the client the app actually uses has no key.
+    """
+    import app.main as main
+
+    assert main.agent.llm.enabled is False
+    assert main.chat_service._agent.llm.enabled is False

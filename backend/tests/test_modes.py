@@ -28,6 +28,9 @@ def settings(**kw) -> Settings:
     session. So anything a test means to be empty has to be passed as empty
     here — leaving it out reads the suite's own value and proves nothing.
     """
+    # Production unless the test says otherwise: these tests are about what
+    # production forbids, and the suite itself runs with APP_MODE=test.
+    kw.setdefault("app_mode", "production")
     return Settings(_env_file=None, **kw)
 
 

@@ -32,6 +32,7 @@ complaint text, and `injection.py` flags it, which routes it to a person.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -47,6 +48,7 @@ from .formatting import normalise_reply
 from .ingest import row_to_ticket
 from .schemas import (
     ActionStatus,
+    Escalation,
     AgentResponse,
     AnswerSource,
     ChatDecision,
@@ -134,6 +136,15 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def _first_email(text: str) -> str | None:
+    """An email address the customer typed into the message, if any."""
+    match = _EMAIL.search(text or "")
+    return match.group(0) if match else None
+
+
 # --------------------------------------------------------------------------- #
 # Risk
 # --------------------------------------------------------------------------- #
@@ -158,24 +169,35 @@ def risk_from(ticket: ComplaintTicket) -> RiskLevel:
 # What is still missing from the customer
 # --------------------------------------------------------------------------- #
 
-def missing_information(ticket: ComplaintTicket, verified: bool) -> list[str]:
+# Asked for only where it can lead somewhere. In demo auth mode a declared
+# address is accepted without any check, and the ask says so, because
+# "so we can check it belongs to you" would be untrue there.
+_ASK_ORDER = "your order number"
+_ASK_EMAIL_DEMO = (
+    "the email address on the order (this is a demo, and any address is "
+    "accepted without being checked)"
+)
+_ASK_DETAIL = "a little more about what went wrong"
+
+
+def missing_information(
+    ticket: ComplaintTicket, verified: bool, *, can_verify: bool = True
+) -> list[str]:
     """
     What the agent would need to go further, in words a customer can act on.
 
-    Only things *they* can supply. "The order system is unreachable" is not
-    missing information, it is `unavailable`, and telling someone to fix it
-    would be rude as well as useless.
+    Only things *they* can supply, and only things that would change the
+    outcome. Asking for an email that nothing will ever check -- as every
+    production reply did, because no verification method exists there -- is
+    a request the customer cannot satisfy, dressed as one they can.
     """
     missing: list[str] = []
     if ticket.order_ref is None:
-        missing.append("your order number")
-    if not verified and ticket.order_ref is not None:
-        missing.append(
-            "the email address or phone number on the order, so we can check "
-            "it belongs to you"
-        )
+        missing.append(_ASK_ORDER)
+    if not verified and can_verify and ticket.order_ref is not None:
+        missing.append(_ASK_EMAIL_DEMO)
     if ticket.category in (None, IssueCategory.UNCLASSIFIED) and ticket.text.strip():
-        missing.append("a little more about what went wrong")
+        missing.append(_ASK_DETAIL)
     return missing
 
 
@@ -185,9 +207,15 @@ def missing_information(ticket: ComplaintTicket, verified: bool) -> list[str]:
 
 
 class ChatService:
-    def __init__(self, agent: TriageAgent, settings: Settings) -> None:
+    def __init__(
+        self, agent: TriageAgent, settings: Settings, store: Any = None
+    ) -> None:
         self._agent = agent
         self._settings = settings
+        # The ticket store, so an escalation can be put in the operators'
+        # queue. Without one, escalations report that they could not be
+        # passed on -- never that they were.
+        self._store = store
 
     @property
     def _sessionmaker(self):
@@ -222,8 +250,14 @@ class ChatService:
             # owns that.
             if request.order_ref:
                 row.order_ref = request.order_ref.strip()
-            if request.email:
-                row.email = request.email.strip().lower()
+            email = request.email or _first_email(request.message)
+            if email:
+                row.email = email.strip().lower()
+            # Demo auth only, which validate_runtime() refuses in production:
+            # a declared address counts as verified, and the ask that led here
+            # told the customer nothing would be checked.
+            if row.email and self._settings.customer_auth == "demo":
+                row.ownership_verified = True
             if request.phone:
                 row.phone = request.phone.strip()
 
@@ -283,24 +317,44 @@ class ChatService:
         that is unreachable and a case that could not be created are all
         answers with a decision, not exceptions — the customer is owed a reply
         either way.
+
+        **What the customer reads must match what the backend decided and
+        did.** Live testing found three ways it did not: escalated
+        conversations got a category template ("I'm having the charge
+        checked") instead of a hand-off; replies a person was meant to approve
+        went straight out; and every hand-off said "I'm passing this to a
+        colleague" when chat conversations never reached any queue. Each turn
+        below now decides first, acts second, and words the reply from what
+        actually happened.
         """
         conversation = await self._load_or_create(request)
         await self._record(conversation.id, "customer", request.message)
 
         history = await self._history(conversation.id)
+        verified = bool(conversation.ownership_verified)
 
-        # The same normalisation as an export row. A chat message gets the
-        # order-reference extraction, the defect flags and the injection check
-        # that a complaint from the CSV gets, because it is one.
+        # The whole conversation, not only this message. Triaging each turn
+        # alone meant "LOG-123456" sent as a second message was classified on
+        # its own, as nothing, and the customer was asked what went wrong
+        # again. Bounded, most recent kept.
+        customer_text = self._conversation_text(history) or request.message
+
+        # One ticket per conversation, so every turn updates the same record
+        # in the queue rather than adding another.
         ticket = row_to_ticket(
             {
-                "complaint_id": f"chat_{uuid.uuid4().hex[:16]}",
+                "complaint_id": f"chat_{conversation.id}",
                 "received_at": _now().isoformat(),
                 "channel": "chat",
                 "customer_name": "",
-                "customer_email": conversation.email or "",
+                # Only once ownership is verified. The history tool looks up
+                # earlier complaints by this address and puts excerpts into the
+                # drafting prompt; with an email anyone can type, that handed a
+                # stranger's complaint history to the model, and potentially
+                # into the reply.
+                "customer_email": (conversation.email or "") if verified else "",
                 "subject": "",
-                "body": request.message,
+                "body": customer_text,
                 "order_ref": conversation.order_ref or "",
                 "order_value": "",
             },
@@ -322,58 +376,80 @@ class ChatService:
             return await self._unavailable(
                 conversation.id,
                 "Something went wrong on our side while looking into this. "
-                "Nothing has been changed on your order. Please try again, or "
-                "reply and a colleague will pick it up.",
+                "Nothing has been changed on your order. Please try again shortly.",
             )
 
-        verified = bool(conversation.ownership_verified)
-        risk = risk_from(triaged)
-        missing = missing_information(triaged, verified)
         evidence = response.evidence or {}
-        sources = self._sources(evidence, triaged)
+        order = evidence.get("order_status") or {}
 
-        decision, action_status = self._decide(triaged, evidence, missing)
+        # An order-specific question that cannot be answered here goes to a
+        # person: either the customer cannot be verified in this chat, or no
+        # order system can be read. Upgrading a route to a human is always
+        # allowed; nothing here ever lowers one.
+        can_verify = self._settings.customer_auth == "demo"
+        if (
+            triaged.order_ref is not None
+            and triaged.route == RouteDecision.AUTO_REPLY
+            and ((not verified and not can_verify) or order.get("unavailable"))
+        ):
+            triaged.route = RouteDecision.HUMAN_APPROVAL
+            triaged.route_reason = (
+                "Order details were asked for in chat, and could not be given "
+                "there: "
+                + ("no order system is connected."
+                   if order.get("unavailable")
+                   else "the customer's identity cannot be verified in chat.")
+            )
 
+        risk = risk_from(triaged)
+        missing = missing_information(triaged, verified, can_verify=can_verify)
+        decision, action_status = self._decide(triaged, missing)
+
+        # Act before speaking: an escalation is reported only once the queue
+        # entry exists, and its id is the reference the customer is given.
+        escalation: Escalation | None = None
+        if decision == ChatDecision.ESCALATED:
+            escalation = await self._queue(triaged, conversation.id)
+            if escalation is None:
+                return await self._unavailable(
+                    conversation.id,
+                    "I wasn't able to pass this to our support team just now. "
+                    "Nothing has been changed on your order. Please try again "
+                    "shortly.",
+                )
+
+        # A drafted reply is shown only when it was the outcome: the case was
+        # answered automatically. In every other case it is a draft for a
+        # person to review, and showing it would make its offers -- "refund
+        # you in full", "I'm arranging a replacement" -- promises nobody
+        # approved.
+        use_draft = (
+            response.draft is not None
+            and decision == ChatDecision.ANSWERED
+            and triaged.route == RouteDecision.AUTO_REPLY
+            and verified
+        )
         answer = (
-            response.draft.body
-            if response.draft is not None
-            else self._fallback_answer(decision, missing)
+            response.draft.body if use_draft
+            else self._fixed_answer(decision, missing, escalation)
         )
-
-        source, source_reason, model = self._attribute(
-            response, decision, has_draft=response.draft is not None
-        )
-
-        # If we are waiting on the customer, the answer has to say so.
-        #
-        # Whether a drafted reply happens to ask for the order number was left
-        # to the draft, so the same situation produced an answer that asked
-        # and one that did not. `needs_more_information` was correct either
-        # way, but a customer reads the prose, not the field.
         if decision == ChatDecision.NEEDS_MORE_INFO and missing:
             answer = self._ensure_ask(answer, missing)
 
         # Formatting is the last thing done to the text, and it is deliberately
         # last. The evidence validator in `drafting.py` has already run against
         # the model's raw words; normalising first would mean checking one
-        # string and sending another. `normalise_reply` only moves markers
-        # around — it cannot introduce a claim, so running it after the check
-        # does not put anything past the check.
+        # string and sending another.
         answer = normalise_reply(answer)
 
-        # An escalation is reported only when something persistent exists to
-        # point at. Phase 3 creates real cases; until then the approval queue
-        # is the record, and `escalation` stays None rather than naming a
-        # reference that does not exist.
-        escalation = None
+        source, source_reason, model = self._attribute(
+            response, decision, has_draft=use_draft
+        )
 
         await self._record(
             conversation.id, "agent", answer,
             decision=decision.value, risk_level=risk.value, ticket_id=triaged.id,
             answer_source=source.value,
-            # The internal reason here, not the customer-facing one: an
-            # operator auditing this thread needs the provider's actual
-            # complaint, and the record is not shown to customers.
             answer_source_detail=(response.draft_provenance or {}).get("reason"),
             model=model,
         )
@@ -383,7 +459,9 @@ class ChatService:
             answer=answer,
             decision=decision,
             risk_level=risk,
-            sources=sources,
+            # Order facts are protected: none leave before ownership is
+            # verified. Policy clauses are not, and stay.
+            sources=self._sources(evidence, triaged, include_order=verified),
             retrieved_at=_now(),
             escalation=escalation,
             needs_more_information=missing,
@@ -392,6 +470,46 @@ class ChatService:
             answer_source_reason=source_reason,
             model=model,
             ticket_id=triaged.id,
+        )
+
+    def _conversation_text(self, history: list[ChatMessageRow]) -> str:
+        """The customer's side of the conversation, most recent last."""
+        turns = [m.content for m in history if m.role == "customer" and m.content]
+        text = "\n".join(turns)
+        cap = self._settings.chat_max_message_chars
+        return text[-cap:] if len(text) > cap else text
+
+    async def _queue(
+        self, ticket: ComplaintTicket, conversation_id: str
+    ) -> Escalation | None:
+        """
+        Put the conversation in the operators' queue, and prove it.
+
+        The same path an inbound email or WhatsApp message takes. A ticket a
+        person has already decided is left exactly as it is -- a later turn
+        must not reopen it -- and its existing reference is returned.
+
+        Returns None when the entry could not be written or read back, so the
+        caller can say so rather than claim a hand-off that did not happen.
+        """
+        if self._store is None:
+            return None
+        try:
+            existing = await self._store.approval_for_ticket(ticket.id)
+            if existing is None or not existing.decided:
+                await self._store.upsert(ticket)
+                await self._store.sync_approval_for(ticket, f"chat-{conversation_id}")
+                existing = await self._store.approval_for_ticket(ticket.id)
+        except Exception:  # noqa: BLE001 - reported to the customer, not hidden
+            logger.exception("Could not queue chat %s", conversation_id)
+            return None
+        if existing is None:
+            return None
+        return Escalation(
+            case_reference=existing.request_id,
+            reason=ticket.route_reason or "Needs a person.",
+            status="decided" if existing.decided else "open",
+            created_at=existing.created_at,
         )
 
     # -- attribution ------------------------------------------------------ #
@@ -452,30 +570,23 @@ class ChatService:
     def _decide(
         self,
         ticket: ComplaintTicket,
-        evidence: dict[str, Any],
         missing: list[str],
     ) -> tuple[ChatDecision, ActionStatus]:
         """
-        What happened to this query, from the route and the evidence.
+        What happened to this query, from the route.
 
-        Order matters. `unavailable` is checked first because a provider being
-        down is not the customer's problem to solve and must not be dressed up
-        as a request for more information.
+        **Escalation is decided first.** It used to come after "unavailable",
+        so once production stopped inventing order data, a safety or legal
+        complaint that mentioned an order number would have been answered
+        "service unavailable" instead of reaching a person. A provider being
+        down is now handled before this is called, by routing the order
+        question to a person; it is not a reason to skip an escalation.
         """
-        order = evidence.get("order_status") or {}
-        if order.get("unavailable"):
-            return ChatDecision.UNAVAILABLE, ActionStatus.NONE
-
-        # An escalation is always an escalation: safety, legal, abuse and
-        # injection reach a person whatever else is true, and asking that
-        # customer for more details would be both wrong and insulting.
         if ticket.route == RouteDecision.HUMAN_ESCALATION:
             return ChatDecision.ESCALATED, ActionStatus.ESCALATED
 
         # An approval held up only by something the customer can supply is
-        # reported as needing that, not as escalated. Both are true; only one
-        # is actionable for them, and "a colleague will be in touch" when we
-        # are simply waiting on an order number is the worse answer.
+        # reported as needing that, not as escalated.
         if ticket.route == RouteDecision.HUMAN_APPROVAL:
             if missing:
                 return ChatDecision.NEEDS_MORE_INFO, ActionStatus.NONE
@@ -492,14 +603,24 @@ class ChatService:
         return ChatDecision.ANSWERED, ActionStatus.NONE
 
     def _sources(
-        self, evidence: dict[str, Any], ticket: ComplaintTicket
+        self,
+        evidence: dict[str, Any],
+        ticket: ComplaintTicket,
+        *,
+        include_order: bool = True,
     ) -> list[Source]:
-        """Every fact the answer could have rested on, with where it came from."""
+        """
+        Every fact the answer could have rested on, with where it came from.
+
+        Order facts are protected data. An unverified caller who named
+        someone else's order reference used to receive its delivery status
+        here, in a structured field, even when the reply itself said nothing.
+        """
         now = _now()
         sources: list[Source] = []
 
         order = evidence.get("order_status") or {}
-        if order:
+        if order and include_order:
             sources.append(
                 Source(
                     kind="order_lookup",
@@ -527,29 +648,36 @@ class ChatService:
 
         return sources
 
-    def _fallback_answer(self, decision: ChatDecision, missing: list[str]) -> str:
+    def _fixed_answer(
+        self,
+        decision: ChatDecision,
+        missing: list[str],
+        escalation: Escalation | None,
+    ) -> str:
         """
-        What to say when no draft was produced.
+        The reply when no drafted answer is shown.
 
-        Plain, specific, and free of any claim about what was done. The
-        wording asks for exactly what is missing rather than "more details",
-        which is a request a customer cannot act on.
+        Each one states only what is true at that moment. The hand-off names
+        the queue reference because that row exists -- it was written and read
+        back before this is called -- and promises nothing about when or how
+        anyone will reply, because nothing in this system can send one.
         """
         if decision == ChatDecision.NEEDS_MORE_INFO and missing:
             return (
                 "I need a little more before I can look into this properly. "
                 "Could you send me " + _join(missing) + "?"
             )
-        if decision == ChatDecision.UNAVAILABLE:
+        if decision == ChatDecision.ESCALATED and escalation is not None:
             return (
-                "I can't reach our order system at the moment, so I don't "
-                "want to guess at your order's status. Nothing has changed on "
-                "your order. Please try again shortly, or reply here and a "
-                "colleague will pick it up."
+                "Thank you for getting in touch. This needs a member of our "
+                "support team, so I've added it to their queue under reference "
+                f"**{escalation.case_reference}**. Please quote that reference "
+                "if you contact us again. Nothing has been changed on your "
+                "order."
             )
         return (
-            "Thanks for getting in touch. I'm passing this to a colleague who "
-            "can look at it properly, and they will come back to you."
+            "Thank you for getting in touch. I can't give you a full answer "
+            "to this here. Nothing has been changed on your order."
         )
 
     @staticmethod
@@ -564,8 +692,7 @@ class ChatService:
         lowered = answer.lower()
         synonyms = {
             "your order number": ("order number", "order reference", "order no"),
-            "the email address or phone number on the order, so we can check "
-            "it belongs to you": ("email address", "phone number"),
+            _ASK_EMAIL_DEMO: ("email address",),
             "a little more about what went wrong": ("what went wrong", "a bit more"),
         }
         outstanding = [

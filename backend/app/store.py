@@ -536,6 +536,21 @@ class TicketStore:
                 for field, value in payload.items():
                     setattr(row, field, value)
 
+    async def approval_for_ticket(self, ticket_id: str) -> ApprovalRequest | None:
+        """
+        The queue entry for a ticket, if it has one.
+
+        How the chat proves an escalation happened before saying so: the
+        reference it gives the customer is the id of a row that exists.
+        """
+        async with self.sessionmaker() as session:
+            row = (
+                await session.execute(
+                    select(ApprovalRow).where(ApprovalRow.ticket_id == ticket_id)
+                )
+            ).scalars().first()
+            return _row_to_approval(row) if row is not None else None
+
     async def get_approval(self, request_id: str) -> ApprovalRequest | None:
         async with self.sessionmaker() as session:
             row = await session.get(ApprovalRow, request_id)
