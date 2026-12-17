@@ -366,6 +366,18 @@ class Settings(BaseSettings):
                 "`python -m scripts.mint_api_key` and API_KEYS instead."
             )
 
+        # Parsed here, not only at first use, so a malformed entry is one of
+        # the collected problems rather than a bare traceback. The entry is
+        # not quoted: a secret pasted where the digest belongs would be in it.
+        try:
+            self.api_key_principals
+        except ValueError:
+            problems.append(
+                "API_KEYS has a malformed entry. Each entry must be "
+                "<64-character sha256 digest>:<name>:<role>, comma-separated; "
+                "mint one with `python -m scripts.mint_api_key <name> <role>`."
+            )
+
         if self.is_production:
             # Demo customer auth accepts a declared email as proof of identity.
             # In production that is an open door to every order in the system.
@@ -419,7 +431,23 @@ class Settings(BaseSettings):
 
     @property
     def auth_configured(self) -> bool:
-        return bool(self.api_keys.strip()) or bool(self.operator_key.strip())
+        """
+        Whether at least one operator key actually parses.
+
+        Not whether the setting is non-empty. `API_KEYS=""`, `","` or a bare
+        `API_KEYS=` (after the paste-prefix strip in auth.py) are all
+        non-empty strings that parse to *no keys*, and the old check let
+        production start with them -- after which every request ran as the
+        anonymous admin. Found in code review, verified by constructing each.
+
+        A malformed entry counts as configured here: it is not "no auth", it
+        is broken auth, and `validate_runtime()` refuses it separately with a
+        message that does not quote the entry.
+        """
+        try:
+            return bool(self.api_key_principals)
+        except ValueError:
+            return True
 
     @property
     def fallback_model_list(self) -> list[str]:
