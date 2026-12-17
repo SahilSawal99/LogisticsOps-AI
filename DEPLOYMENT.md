@@ -178,6 +178,29 @@ docker compose up        # postgres + backend + console on :8080
 `docker-compose.yml` sets `APP_MODE=demo`, because its order data is stub
 data. It still requires `API_KEYS` — demo mode does not relax authentication.
 
+**Put `API_KEYS` in a `.env` file at the repository root** (gitignored), not
+only in the shell you happen to run compose from:
+
+```bash
+cd backend && python -m scripts.mint_api_key you admin   # prints the secret once, and the line below
+cd .. && echo 'API_KEYS=<the digest line it printed>' > .env && chmod 600 .env
+```
+
+Compose substitutes `${API_KEYS}` from that file in any terminal. Without it,
+a `docker compose up` from a new terminal starts the backend with an empty key
+list, and it refuses to start: `API_KEYS is empty with APP_MODE=production`
+(or `with DEBUG off` on older images).
+
+**Use `docker compose up`, not `docker run` on the image.** The image carries
+no configuration by design — no database address, no keys — so running it
+alone exits at once with that same refusal. That is the safety check working,
+not a broken image.
+
+**After a code change, rebuild:** `docker compose up -d --build`. An image
+built before a migration was added cannot start against a database that has
+it: the backend crash-loops on `Can't locate revision identified by '...'`,
+because the database is a version ahead of the code inside the image.
+
 For the backend alone with no key, set `APP_MODE=test` **and** `DEBUG=true`.
 Since LOG-002, `DEBUG=true` on its own no longer permits an open API: it means
 verbose errors, not permission.
