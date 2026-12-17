@@ -83,7 +83,11 @@ export default async (request) => {
     return new Response(
       JSON.stringify({
         unavailable: true,
-        detail: 'No model key is configured for this demo.',
+        keyConfigured: false,
+        detail:
+          'No model key is set for this demo. An administrator sets ' +
+          'OPENROUTER_API_KEY in Netlify under Site settings -> Environment ' +
+          'variables.',
       }),
       { status: 503, headers: { 'Content-Type': 'application/json' } },
     );
@@ -153,16 +157,32 @@ export default async (request) => {
     const data = await upstream.json();
 
     if (!upstream.ok || data.error) {
-      const detail = String(data?.error?.message || `HTTP ${upstream.status}`);
-      // 402 means the account is out of credit, which is a fact about the
-      // demo rather than a fault of the visitor's.
+      const raw = String(data?.error?.message || `HTTP ${upstream.status}`);
+
+      // Translate the provider's wording into something an operator can act
+      // on. "Missing Authentication header" is what OpenRouter says when the
+      // key it received is not usable at all, and relayed verbatim it reads
+      // like a bug in this function rather than a value that needs fixing in
+      // the Netlify dashboard. The key itself is never echoed.
+      let detail = raw.slice(0, 200);
+      if (upstream.status === 402) {
+        detail = 'The demo key is out of credit.';
+      } else if (upstream.status === 401 || /authentication|api key/i.test(raw)) {
+        detail =
+          'The configured model key was rejected by OpenRouter. Check ' +
+          'OPENROUTER_API_KEY in Netlify under Site settings -> Environment ' +
+          'variables: it should be the key alone, with no quotes or spaces, ' +
+          'and available to this deploy context.';
+      }
+
       return new Response(
         JSON.stringify({
           unavailable: true,
-          detail:
-            upstream.status === 402
-              ? 'The demo key is out of credit.'
-              : detail.slice(0, 200),
+          // Whether a value is present, never what it is. This is the one
+          // fact needed to tell "nothing set" from "set but wrong".
+          keyConfigured: true,
+          keyLength: key.length,
+          detail,
         }),
         { status: 503, headers: { 'Content-Type': 'application/json' } },
       );
