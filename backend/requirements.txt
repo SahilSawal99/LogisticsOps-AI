@@ -15,7 +15,15 @@ alembic>=1.14.0               # migrations, once the schema stops being additive
 
 # Reference-document search (/api/rag/*). Heavy, and loaded lazily: a server
 # that never receives an upload never imports chromadb or the embedding model.
-chromadb>=0.5.0
+chromadb>=1.5,<2
+# Pinned because it is the dependency that actually broke. chromadb's ONNX
+# embedder calls tokenizer.enable_truncation(), which newer `tokenizers`
+# removed, so an unpinned resolve gave a green local run and a red CI one:
+#   AttributeError: 'tokenizers.Tokenizer' object has no attribute
+#   'enable_truncation'
+# A transitive dependency with an unpinned range is a build that is only
+# reproducible by luck. Raise this deliberately, with the suite as the check.
+tokenizers>=0.21,<0.24
 pandas>=2.0.0
 openpyxl>=3.1.0               # pandas needs this to read .xlsx
 
