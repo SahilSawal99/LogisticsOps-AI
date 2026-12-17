@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import ClassVar
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +15,29 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
     )
+
+    # --- Mode ---------------------------------------------------------------
+    # Which of three worlds this process is running in. `DEBUG` already gated
+    # the two startup refusals below, but a boolean cannot express "a shared
+    # test deployment: demo auth is fine, wildcard CORS is not", and it says
+    # nothing about *data* -- whether a stub order lookup may answer at all.
+    #
+    #   demo        a public showcase. Stub data and demo customer auth are
+    #               allowed, and every response says so.
+    #   test        CI and local runs. Same allowances, no labelling duty.
+    #   production  real customers. Stub data and demo auth are refused, and
+    #               a missing provider returns `integration_not_configured`
+    #               rather than a plausible invention.
+    #
+    # `DEBUG` is kept and still works; it now means verbose errors, not
+    # permission. The two are checked independently, so DEBUG=true cannot
+    # unlock anything `APP_MODE=production` forbids.
+    app_mode: str = "production"
+
+    # How a customer proves who they are before protected order data is
+    # released. `demo` accepts a declared email without proving it and must
+    # never run in production -- `validate_runtime()` refuses the combination.
+    customer_auth_mode: str = "otp"
 
     host: str = "0.0.0.0"
     port: int = 8000
@@ -176,6 +200,20 @@ class Settings(BaseSettings):
     # One timeout for outbound providers and the model, per the ticket.
     request_timeout_seconds: float = 15.0
 
+    # --- LOG-002 ------------------------------------------------------------
+    # How many tickets a batch job works on at once. The job is the unit that
+    # has a budget, not the process: `llm_budget_usd` is a ceiling on a whole
+    # run and cannot stop one runaway job without stopping everything after it.
+    batch_concurrency: int = 5
+    # Dollars one batch job may spend before it stops cleanly, finishing what
+    # is in flight and reporting how far it got. 0 means no job ceiling.
+    batch_token_budget_usd: float = 0.0
+
+    # How long a verified customer session stays valid.
+    session_ttl_minutes: int = 30
+    # Wrong codes before the challenge is locked and the address rate-limited.
+    otp_max_attempts: int = 5
+
     # --- Chat ---------------------------------------------------------------
     # How many earlier turns are replayed to the model. Bounded because a
     # conversation has no natural end and the context window does.
@@ -195,6 +233,81 @@ class Settings(BaseSettings):
     knowledge_db_dir: Path = BASE_DIR / "rag_db"
     upload_dir: Path = BASE_DIR / "uploads"
     max_upload_bytes: int = 25 * 1024 * 1024
+
+    APP_MODES: ClassVar[tuple[str, ...]] = ("demo", "test", "production")
+    CUSTOMER_AUTH_MODES: ClassVar[tuple[str, ...]] = ("otp", "demo")
+
+    @property
+    def mode(self) -> str:
+        """`app_mode`, lowercased and whitespace-stripped."""
+        return self.app_mode.strip().lower()
+
+    @property
+    def is_production(self) -> bool:
+        """
+        Whether real customers are on the other end.
+
+        Deliberately not `not debug`: a verbose-error flag and a this-is-live
+        flag are different questions, and conflating them is how a demo
+        allowance reaches production.
+        """
+        return self.mode == "production"
+
+    @property
+    def demo_data_allowed(self) -> bool:
+        """Whether a stub order lookup may answer a question at all."""
+        return not self.is_production
+
+    @property
+    def customer_auth(self) -> str:
+        return self.customer_auth_mode.strip().lower()
+
+    def validate_runtime(self) -> list[str]:
+        """
+        Every reason this configuration must not start, in one list.
+
+        Returned rather than raised, and collected rather than short-circuited,
+        so a misconfigured deployment learns all of its problems at once
+        instead of one per restart. `main.py` raises on a non-empty result.
+
+        No message may contain a secret: each names the variable and what to
+        set it to, never the value it currently holds.
+        """
+        problems: list[str] = []
+
+        if self.mode not in self.APP_MODES:
+            problems.append(
+                f"APP_MODE must be one of {', '.join(self.APP_MODES)}; "
+                f"got {self.mode!r}."
+            )
+        if self.customer_auth not in self.CUSTOMER_AUTH_MODES:
+            problems.append(
+                "CUSTOMER_AUTH_MODE must be one of "
+                f"{', '.join(self.CUSTOMER_AUTH_MODES)}; got {self.customer_auth!r}."
+            )
+
+        if self.is_production:
+            # Demo customer auth accepts a declared email as proof of identity.
+            # In production that is an open door to every order in the system.
+            if self.customer_auth == "demo":
+                problems.append(
+                    "CUSTOMER_AUTH_MODE=demo with APP_MODE=production. Demo auth "
+                    "accepts an unproven email as identity, which would release "
+                    "one customer's order data to anyone who names it. Set "
+                    "CUSTOMER_AUTH_MODE=otp, or APP_MODE=demo."
+                )
+            if "*" in self.cors_origin_list:
+                problems.append(
+                    "CORS_ORIGINS is '*' with APP_MODE=production. Set it to the "
+                    "frontend's real origin."
+                )
+            if not self.auth_configured:
+                problems.append(
+                    "API_KEYS is empty with APP_MODE=production. Mint a key with "
+                    "`python -m scripts.mint_api_key <name> <role>` and set API_KEYS."
+                )
+
+        return problems
 
     @property
     def cors_origin_list(self) -> list[str]:

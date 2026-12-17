@@ -248,6 +248,20 @@ class ChatMessageRow(Base):
     risk_level: Mapped[str | None] = mapped_column(String(16))
     ticket_id: Mapped[str | None] = mapped_column(String(64))
 
+    # What wrote the reply, stored alongside it. Without this a stored
+    # transcript cannot distinguish a model answer from a deterministic
+    # template -- and when the provider ran out of credit, every reply became
+    # a template while still reading like a model wrote it. A report counting
+    # "AI-resolved" conversations over such a transcript would be wrong and
+    # would have no way to know.
+    #
+    # `answer_source_detail` is the *internal* reason, for operators: it may
+    # contain a raw provider error, so it is never the string sent to a
+    # customer. `chat.py:_safe_reason` builds that one separately.
+    answer_source: Mapped[str | None] = mapped_column(String(32))
+    answer_source_detail: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(128))
+
     __table_args__ = (
         Index("ix_chat_messages_conv_at", conversation_id, at),
     )

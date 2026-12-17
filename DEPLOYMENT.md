@@ -1,14 +1,22 @@
-# Putting the console on the public URL
+# Deployment
 
-Right now <https://logisticsops-ai.netlify.app> serves the **demo** in `src/` —
-a self-contained page that needs no backend. The real console lives in
-`frontend/` and is a dashboard over a database: with no API behind it, a
-visitor gets "Something went wrong" and nothing else.
+There are three deployable pieces. Only one of them is deployed today.
 
-So the order matters. Deploy the backend first, then point Netlify at the
-console. Each step below has been written against the actual config in this
-repository, but **none of it has been run against a live Render account** —
-there isn't one yet.
+| piece | lives in | deployed? | who reaches it |
+|---|---|---|---|
+| **Public customer app** | `src/` | **Yes** — <https://logisticsops-ai.netlify.app>, auto-deployed from `main` | anyone |
+| **Backend API** | `backend/` | **No** | the public app, via a Netlify proxy; operators |
+| **Operations console** | `frontend/` | **No** | operators only, with a key |
+
+Because the backend is not deployed, the public site's chat cannot answer.
+When LOG-002 was audited, `POST /api/chat` on the live site returned the
+Netlify 404 page. The app handles that honestly — the visitor reads "The
+service could not be reached" and is told nothing was changed on their order —
+but it does not work until step 1 is done.
+
+**None of the steps below has been run against a live Render account** — there
+isn't one. Each was written against the actual configuration in this
+repository and, where it could be, checked locally.
 
 ---
 
@@ -18,28 +26,38 @@ there isn't one yet.
 2. **New +** → **Blueprint**, choose this repository. Render reads
    [`render.yaml`](render.yaml) and proposes a web service plus a Postgres
    instance.
-3. It will ask for the values marked `sync: false`:
+3. Decide what this deployment *is*, because the blueprint cannot:
+
+   | `APP_MODE` | when | what changes |
+   |---|---|---|
+   | `production` (blueprint default) | real customers, real order system | Stub order data and demo customer auth are refused. Until a real order provider is configured, order questions get an honest "integration not configured" (from LOG-002 Phase 2). |
+   | `demo` | a public showcase | Stub order data is allowed and every response labels it as demo data. |
+
+   This is the main decision in this whole document. See
+   [`docs/BLOCKERS.md`](docs/BLOCKERS.md).
+
+4. It will ask for the values marked `sync: false`:
 
    | variable | what to put |
    |---|---|
    | `API_KEYS` | mint one locally: `cd backend && python -m scripts.mint_api_key you admin`, then paste the digest line it prints — **not** the secret |
-   | `CORS_ORIGINS` | `https://logisticsops-ai.netlify.app` |
-   | `OPENROUTER_API_KEY` | optional; without it the agent runs on rules and templates |
+   | `CORS_ORIGINS` | only the origins whose *browser* calls this API directly — the operations console, if you deploy it. **Not** the public site: it goes through the Netlify proxy, which CORS does not govern. Never `*`. |
+   | `OPENROUTER_API_KEY` | optional; without it the agent answers from rules and templates, and every response says so in `answer_source` |
 
    Leave the inbound webhook secrets blank unless you are wiring Twilio or
    Mailgun. An unconfigured provider answers 503 rather than accepting
    traffic it cannot verify.
 
-4. **One manual fix.** Render hands out a `postgresql://…` URL and this app
+5. **One manual fix.** Render hands out a `postgresql://…` URL and this app
    uses the asyncpg driver, so edit `DATABASE_URL` on the service to read:
 
-   ```
+   ```text
    postgresql+asyncpg://…the rest unchanged…
    ```
 
    Without the `+asyncpg` the app will not start, and the log will say so.
 
-5. Deploy. First boot runs `alembic upgrade head`, loads the 2,000-row export
+6. Deploy. First boot runs `alembic upgrade head`, loads the 2,000-row export
    and triages it, which takes about a minute. Then:
 
    ```bash
@@ -48,52 +66,91 @@ there isn't one yet.
 
    `200` with `"status": "ready"` means the database is connected.
 
-> The free tier sleeps after 15 minutes idle, so the first request after a
-> quiet spell takes ~30 seconds. It is also deleted after 90 days. Fine for a
-> demo; not fine for anything holding real approval decisions.
+**If it refuses to start**, the log lists every reason at once, for example:
 
----
-
-## 2. Point Netlify at the console
-
-Only after step 1 answers `200`. Add `netlify.toml` at the repository root:
-
-```toml
-[build]
-  base    = "frontend"
-  command = "npm run build"
-  publish = "dist"
-
-[build.environment]
-  # Same origin: the proxy below forwards /api to the backend, so the browser
-  # never makes a cross-origin request and CORS stays closed.
-  VITE_API_URL = ""
-
-# The console is a single-page app: every route it owns must resolve to
-# index.html, or a refresh on /approvals is a 404 from Netlify.
-[[redirects]]
-  from = "/api/*"
-  to = "https://<your-service>.onrender.com/api/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+```text
+RuntimeError: This configuration must not run:
+  - CUSTOMER_AUTH_MODE=demo with APP_MODE=production. ...
+  - API_KEYS is empty with APP_MODE=production. ...
 ```
 
-A `netlify.toml` in the repository overrides the dashboard, so this is
-reviewable in a pull request and revertible with a revert.
+Each line names the variable and what to set it to. None prints a secret.
 
-**What visitors will see:** the sign-in screen, because the console requires
-an operator key. That is correct — it shows customer complaints and can
-approve replies that commit money. If you want something anyone can look at,
-keep the demo instead and link to it.
+> The free tier sleeps after 15 minutes idle, so the first request after a
+> quiet spell takes ~30 seconds — longer than the public app's 15-second
+> timeout, so the first chat message after a quiet spell will report the
+> service as unreachable. It is also deleted after 90 days. Fine for a demo;
+> not fine for anything holding real approval decisions.
 
 ---
 
-## 3. What this costs you
+## 2. Connect the public site to it
+
+Only after step 1 answers `200`.
+
+In Netlify: **Site configuration → Environment variables → Add a variable**
+
+| key | value |
+|---|---|
+| `BACKEND_ORIGIN` | `https://<your-service>.onrender.com` — https, no trailing path |
+
+Then **Deploys → Trigger deploy**. That is the whole step; nothing in the
+repository needs editing.
+
+What happens: the build command is
+[`scripts/netlify-build.sh`](scripts/netlify-build.sh), not `npm run build`.
+After building, it writes `dist/_redirects`:
+
+```text
+/api/*  https://<your-service>.onrender.com/api/:splat  200!
+/*  /index.html  200
+```
+
+The first line is a proxy, not a redirect: the browser asks the Netlify site
+for `/api/chat`, and Netlify's servers fetch it from Render. The browser never
+makes a cross-origin request, so there is no CORS preflight and the backend's
+`CORS_ORIGINS` does not need to list the site.
+
+Why a script and not `netlify.toml`: Netlify does not expand environment
+variables inside `netlify.toml`, and it reads that file *before* the build
+runs, so it cannot be edited during one. `_redirects` is read from the publish
+directory *after* the build. The order of the two lines matters — Netlify takes
+the first match — and CI checks it on every pull request.
+
+With `BACKEND_ORIGIN` unset the build still succeeds, prints a warning, and
+writes only the second line. The site then behaves exactly as it does today.
+An `http://` origin fails the build rather than proxying in cleartext.
+
+**Verify it:**
+
+```bash
+curl -s -X POST https://logisticsops-ai.netlify.app/api/chat \
+  -H 'Content-Type: application/json' \
+  --data '{"message":"how do returns work"}' | head -c 400
+```
+
+A JSON body with `"answer"`, `"decision"` and `"answer_source"` means the path
+works end to end. The HTML 404 page means `BACKEND_ORIGIN` was not set when
+the site was built.
+
+---
+
+## 3. The operations console (optional)
+
+`frontend/` is an operator dashboard over customer complaints that can
+approve replies committing money. **It must not be the public Netlify site**,
+and an earlier version of this document said to make it exactly that.
+
+It ships with its own [`Dockerfile`](frontend/Dockerfile) and
+[`nginx.conf`](frontend/nginx.conf), which proxies `/api/` to the backend the
+same way. `docker compose up` runs all three pieces locally on
+<http://localhost:8080>. Deploying it publicly is a separate decision, not
+made here; if you do, add its origin to the backend's `CORS_ORIGINS` only if
+its browser calls the API directly rather than through its own proxy.
+
+---
+
+## 4. What this costs you
 
 | | free tier |
 |---|---|
@@ -107,9 +164,15 @@ regenerated.
 
 ---
 
-## Keeping the demo instead
+## Running it locally
 
-Perfectly reasonable. The page in `src/` shows the same domain, needs no
-backend, costs nothing to run and cannot leak customer data because it has
-none. Its figures now match what the system actually measures — 29.7%
-auto-resolved on the 2,000-row export, not the 48.5% it used to claim.
+```bash
+docker compose up        # postgres + backend + console on :8080
+```
+
+`docker-compose.yml` sets `APP_MODE=demo`, because its order data is stub
+data. It still requires `API_KEYS` — demo mode does not relax authentication.
+
+For the backend alone with no key, set `APP_MODE=test` **and** `DEBUG=true`.
+Since LOG-002, `DEBUG=true` on its own no longer permits an open API: it means
+verbose errors, not permission.

@@ -91,6 +91,25 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Before anything reads or writes: the schema has to exist.
     await init_models(settings)
 
+    # Everything APP_MODE forbids, in one refusal. Collected rather than
+    # raised one at a time, so a misconfigured deployment learns all of its
+    # problems on the first start instead of one per restart.
+    problems = settings.validate_runtime()
+    if problems:
+        raise RuntimeError(
+            "This configuration must not run:\n  - "
+            + "\n  - ".join(problems)
+        )
+
+    logger.info(
+        "APP_MODE=%s, CUSTOMER_AUTH_MODE=%s, demo data %s",
+        settings.mode, settings.customer_auth,
+        "allowed" if settings.demo_data_allowed else "refused",
+    )
+
+    # The older DEBUG-keyed guards, kept. They are not redundant: they still
+    # catch a demo or test deployment left open to the internet, which
+    # APP_MODE deliberately permits and DEBUG deliberately does not.
     if "*" in settings.cors_origin_list and not settings.debug:
         raise RuntimeError(
             "CORS_ORIGINS is '*' with DEBUG off. This API returns customer complaint "

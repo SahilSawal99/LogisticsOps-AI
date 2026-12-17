@@ -142,8 +142,11 @@ def test_health_reports_an_unauthenticated_deployment_as_degraded(monkeypatch):
     from app.config import get_settings
 
     # Open is only permitted in development, so that is the shape of the test.
+    # `APP_MODE=test` is what says so since LOG-002: production refuses an
+    # empty API_KEYS outright, which is the next test down.
     from app import db
 
+    monkeypatch.setenv("APP_MODE", "test")
     monkeypatch.setenv("API_KEYS", "")
     monkeypatch.setenv("DEBUG", "true")
     get_settings.cache_clear()

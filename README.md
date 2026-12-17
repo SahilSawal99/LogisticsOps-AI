@@ -16,7 +16,7 @@ pip install -r requirements.txt
 cp .env.example .env
 
 # Mint yourself an operator key and paste the printed line into API_KEYS.
-# Without one the app refuses to start unless DEBUG=true.
+# Without one the app refuses to start, unless APP_MODE=test and DEBUG=true.
 python -m scripts.mint_api_key "$(whoami)" admin
 
 # Generate the complaint export (or point COMPLAINTS_CSV at the real one)
@@ -65,6 +65,34 @@ do:
 Two model tiers, because the jobs differ: `CLASSIFIER_MODEL` runs over the whole
 export and is priced for volume; `DRAFTING_MODEL` writes prose a person reads.
 Both default to `anthropic/claude-haiku-5.5`.
+
+## Configuration
+
+Every setting is an environment variable; `backend/.env.example` documents
+each one. These are the ones LOG-002 names. A value in **bold** is not
+implemented yet and is reported as such, not as a default that does nothing.
+
+| variable | default | meaning | status |
+|---|---|---|---|
+| `APP_MODE` | `production` | `demo` / `test` / `production`. Production refuses demo customer auth, empty `API_KEYS` and wildcard CORS; `DEBUG=true` cannot relax it | enforced at startup |
+| `CUSTOMER_AUTH_MODE` | `otp` | `otp` or `demo`. `demo` is refused when `APP_MODE=production` | the refusal is enforced; **OTP itself is LOG-002 Phase 2** |
+| `REFUND_APPROVAL_LIMIT` | `5000` (INR) | refunds above this need a person | config only; consumed in Phase 3 |
+| `HIGH_VALUE_ORDER` | `20000` (INR) | always flagged on a dispute or claim | config only; consumed in Phase 3 |
+| `MAX_LLM_CALLS_PER_QUERY` | `3` | cost ceiling per customer query | **not yet enforced — Phase 3** |
+| `REQUEST_TIMEOUT_SECONDS` | `15` | providers and the model | **config only — nothing reads it yet.** The model client uses `LLM_READ_TIMEOUT_SECONDS` (45s); the public app's 15s is a separate constant in `src/App.tsx` that happens to match |
+| `BATCH_CONCURRENCY` | `5` | parallel batch workers | **config only — Phase 5** |
+| `BATCH_TOKEN_BUDGET_USD` | `0` (no ceiling) | per-job spend before a batch stops cleanly | **config only — Phase 5** |
+| `SESSION_TTL_MINUTES` | `30` | customer session expiry | **config only — Phase 2** |
+| `OTP_MAX_ATTEMPTS` | `5` | wrong codes before lockout | **config only — Phase 2** |
+
+The ticket names `BATCH_TOKEN_BUDGET`; it is `BATCH_TOKEN_BUDGET_USD` here
+because the existing cost ledger counts dollars, and a budget in tokens would
+have to assume a price per token that differs by model.
+
+`OPENROUTER_API_KEY` is optional. Without it, or when the account is out of
+credit, replies come from deterministic templates — and every response says so
+in `answer_source`, which is `live_model`, `deterministic`,
+`integration_unavailable` or `human_escalation`, never omitted.
 
 ## How a complaint flows through it
 
@@ -155,8 +183,10 @@ SHA-256 digest, so a leaked `.env` exposes no usable credential.
 | `approver` | and decide approvals, record replies, run triage (which spends money on the model) |
 | `admin` | and upload or delete reference documents, and read the audit trail |
 
-**With `API_KEYS` empty the app refuses to start unless `DEBUG=true`**, the same
-way it refuses a wildcard CORS origin. Running open is a development mode, and
+**With `API_KEYS` empty the app refuses to start** unless `APP_MODE` is `test`
+or `demo` *and* `DEBUG=true` — the same way it refuses a wildcard CORS origin.
+Since LOG-002, `DEBUG=true` alone no longer permits it. Running open is a
+development mode, and
 `/api/health` reports `status: "degraded"` and `authenticated: false` so it
 cannot be mistaken for a healthy deployment.
 

@@ -1,16 +1,30 @@
-# Netlify build configuration.
+# Netlify build configuration for the public customer app.
 #
-# The site itself is the demo in src/ -- unchanged. What this adds is the
-# serverless function in netlify/functions/, so the demo can answer with a
-# live model without the key ever reaching a browser.
+# `src/` is the customer-facing app and is what this site serves. The
+# operations console in `frontend/` is a separate deployment with its own
+# Dockerfile and nginx config; pointing this build at it would put an operator
+# dashboard on a public URL.
 #
-# Pointing the build at the real console in frontend/ is a different change
-# and needs a backend first: see DEPLOYMENT.md.
+# **No redirects live here, deliberately.** They are generated into
+# `dist/_redirects` by `scripts/netlify-build.sh`, because the backend origin
+# comes from an environment variable and Netlify does not expand variables
+# inside this file. Rewriting this file during the build would not work
+# either: Netlify parses it before the build command runs. `_redirects` is
+# read from the publish directory *after* the build, which is the supported
+# way to decide routing at build time.
+#
+# Keeping every rule in one generated file also keeps precedence simple. When
+# both sources define redirects, `netlify.toml` wins over `_redirects`, so a
+# catch-all left here would quietly override the API proxy and send `/api/*`
+# to `index.html` — which is the exact bug being fixed.
+#
+# There was also a serverless function here, `netlify/functions/chat.mjs`,
+# which called OpenRouter directly with the site owner's key. It is deleted.
+# It took a `system` field straight from the request body, so any visitor
+# could replace the agent's instructions — no classification, no routing, no
+# evidence validator, no audit trail. It had had no caller since the app was
+# repointed at the real backend in LOG-001.
 
 [build]
-  command = "npm run build"
+  command = "bash scripts/netlify-build.sh"
   publish = "dist"
-  functions = "netlify/functions"
-
-[functions]
-  node_bundler = "esbuild"

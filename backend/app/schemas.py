@@ -301,6 +301,33 @@ class ChatRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=40)
 
 
+class AnswerSource(str, Enum):
+    """
+    What actually wrote the reply the customer is reading.
+
+    LOG-002 requires this distinction to be visible in both the response and
+    the record, and the reason is concrete: on the day this was added the
+    OpenRouter account was out of credit, so every live reply came from the
+    deterministic template — and nothing in the API said so. The replies were
+    correct and complete, which is exactly what makes the omission dangerous:
+    an operator reviewing them, or a report counting them, had no way to tell
+    a model-written answer from a fallback.
+
+    A deterministic fallback must never be able to pass as a live model reply.
+    """
+
+    #: An LLM wrote it and the evidence validator passed it.
+    LIVE_MODEL = "live_model"
+    #: A deterministic template wrote it -- no model was used, or the model's
+    #: draft was rejected. `answer_source_reason` says which.
+    DETERMINISTIC = "deterministic"
+    #: No answer was attempted because a provider the answer depended on could
+    #: not be reached.
+    INTEGRATION_UNAVAILABLE = "integration_unavailable"
+    #: The reply exists to hand the conversation to a person.
+    HUMAN_ESCALATION = "human_escalation"
+
+
 class ChatResponse(BaseModel):
     """The shape LOG-001 specifies, and the only shape /api/chat returns."""
 
@@ -313,6 +340,14 @@ class ChatResponse(BaseModel):
     escalation: Escalation | None = None
     needs_more_information: list[str] = Field(default_factory=list)
     action_status: ActionStatus = ActionStatus.NONE
+
+    # What wrote this answer, and why. Never omitted: a caller that cannot
+    # tell a model reply from a template is the problem this field exists for.
+    answer_source: AnswerSource = AnswerSource.DETERMINISTIC
+    answer_source_reason: str | None = None
+    #: The model that wrote it, when one did. `None` on every other path, so
+    #: a populated value is itself evidence that a model was called.
+    model: str | None = None
 
     # Not in the ticket's list, and useful enough to keep: which ticket this
     # turn produced, so an operator can find it from a customer's reference.

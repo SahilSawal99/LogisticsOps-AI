@@ -44,13 +44,27 @@ services:
       - key: API_KEYS
         sync: false
 
-      # The Netlify origin, so the browser can call this API cross-origin.
-      # Set it to your real site; "*" is rejected at startup.
+      # The public site does NOT need to be listed here. It reaches this API
+      # through a Netlify proxy (dist/_redirects, written by
+      # scripts/netlify-build.sh), so the browser makes a same-origin request
+      # and Netlify's servers make the cross-origin one, which CORS does not
+      # govern. List only origins whose *browsers* call this API directly --
+      # the operations console, if it is deployed. "*" is rejected at startup.
       - key: CORS_ORIGINS
         sync: false
 
       - key: LOG_FORMAT
         value: json
+
+      # The real deployment. Production refuses stub order data, demo
+      # customer auth, empty API_KEYS and wildcard CORS. If this service is
+      # meant to be a public showcase instead, set APP_MODE=demo -- every
+      # response then says its order data is demo data. Choose deliberately:
+      # see docs/BLOCKERS.md.
+      - key: APP_MODE
+        value: production
+      - key: CUSTOMER_AUTH_MODE
+        value: otp
       - key: DEBUG
         value: "false"
 

@@ -381,3 +381,184 @@ def test_a_model_draft_full_of_bad_markers_is_cleaned_before_it_is_sent(
     assert "Evri" in answer
     assert "24 hours" in answer
     assert "- I have asked the carrier to confirm where it is" in answer
+
+
+# --------------------------------------------------------------------------- #
+# Attribution
+#
+# Who wrote the answer. This exists because of a specific failure: when the
+# OpenRouter account ran out of credit, every live reply came from the
+# deterministic template, the replies were correct and complete, and *nothing
+# in the API said so*. Correctness is what made it dangerous -- an operator
+# reviewing those replies, or a report counting them, had no way to tell a
+# model answer from a fallback.
+# --------------------------------------------------------------------------- #
+
+def test_every_answer_says_what_wrote_it(client):
+    from app.schemas import AnswerSource
+
+    for message in (
+        "where is my order ORD188600",
+        "my parcel arrived smashed",
+        "I want to speak to a lawyer about this",
+        "how does your returns policy work",
+    ):
+        body = post(client, message).json()
+        assert body["answer_source"] in {s.value for s in AnswerSource}
+
+
+def test_a_template_reply_is_never_reported_as_a_live_model_reply(client):
+    """
+    The suite runs with no API key, so every reply here is deterministic.
+    Not one of them may claim otherwise.
+    """
+    for message in (
+        "where is my order ORD188600",
+        "my parcel for ORD118904 arrived smashed",
+        "I was charged twice for ORD70401",
+    ):
+        body = post(client, message).json()
+        assert body["answer_source"] != "live_model", body["answer"][:80]
+        assert body["model"] is None
+
+
+def test_a_model_written_reply_is_attributed_to_its_model(client, monkeypatch):
+    """
+    The other half. Supplied rather than bought, because the provider has no
+    credit -- see docs/BLOCKERS.md §5.
+
+    Note the model asserted is the one that *answered*, not the one that was
+    asked for: the client walks its failover chain on credit exhaustion, so
+    reporting the configured model would be reporting a model that refused.
+    """
+    from app import chat as chat_module
+    from app.schemas import ReplyDraft
+
+    real_triage = chat_module.TriageAgent.triage_ticket
+
+    async def stubbed(self, ticket, batch_id):
+        response, triaged = await real_triage(self, ticket, batch_id)
+        response.draft = ReplyDraft(
+            ticket_id=triaged.id,
+            channel=triaged.channel,
+            subject="Your order",
+            body=(
+                "Hello,\n\nYour order ORD188600 is showing as delayed and I "
+                "have asked the carrier to confirm where it is. I'll come back "
+                "to you within 24 hours.\n\nBest regards,\nCustomer Support"
+            ),
+            auto_send_eligible=False,
+        )
+        response.draft_provenance = {
+            "generated_by": "llm",
+            "reason": "guardrails passed",
+            "model": "nvidia/nemotron-3.5-lightning:free",
+        }
+        return response, triaged
+
+    monkeypatch.setattr(chat_module.TriageAgent, "triage_ticket", stubbed)
+
+    body = post(client, "where is my order ORD188600").json()
+    if body["decision"] in {"answered", "needs_more_info"}:
+        assert body["answer_source"] == "live_model"
+        assert body["model"] == "nvidia/nemotron-3.5-lightning:free"
+        # A fixed phrase, not the internal one: see `_safe_reason`.
+        assert body["answer_source_reason"] == (
+            "written by the model and checked against the evidence"
+        )
+
+
+def test_an_escalation_is_attributed_to_the_person_it_went_to(client):
+    """
+    Not to whatever wrote the sentence. "A live model wrote it" is true of an
+    escalation notice and tells the reader nothing they need.
+    """
+    body = post(client, "I am going to sue you and my lawyer is involved").json()
+    assert body["decision"] == "escalated"
+    assert body["answer_source"] == "human_escalation"
+    assert body["model"] is None
+
+
+def test_the_reason_never_leaks_a_provider_error_to_the_customer(client):
+    """
+    `answer_source_reason` is customer-visible. A raw provider message can
+    carry a key fragment, an account id or a billing URL.
+    """
+    for message in ("where is my order ORD188600", "my parcel is late"):
+        reason = post(client, message).json()["answer_source_reason"] or ""
+        lowered = reason.lower()
+        for leak in ("sk-or-", "openrouter.ai", "api key", "credits", "402", "bearer"):
+            assert leak not in lowered, f"{leak!r} leaked in {reason!r}"
+
+
+def test_a_raw_provider_error_never_reaches_the_customer_facing_reason(client, monkeypatch):
+    """
+    The leak this sanitiser exists for, driven rather than reasoned about.
+
+    `drafting.py` builds its internal reason as `f"model unavailable: {exc}"`,
+    and that exception carries up to 300 characters of the provider's own JSON.
+    Here the real thing is substituted: OpenRouter's 402 body, billing URL and
+    all. None of it may appear in the response.
+    """
+    from app import chat as chat_module
+
+    provider_error = (
+        'model unavailable: anthropic/claude-haiku-5.5 is out of credit: '
+        '{"error":{"message":"Insufficient credits. This account never '
+        'purchased credits. Make sure your key is on the correct account or '
+        'org, and if so, purchase more at '
+        'https://openrouter.ai/settings/credits","code":402}}'
+    )
+
+    real_triage = chat_module.TriageAgent.triage_ticket
+
+    async def stubbed(self, ticket, batch_id):
+        response, triaged = await real_triage(self, ticket, batch_id)
+        response.draft_provenance = {
+            "generated_by": "template",
+            "reason": provider_error,
+            "fallback": True,
+        }
+        return response, triaged
+
+    monkeypatch.setattr(chat_module.TriageAgent, "triage_ticket", stubbed)
+
+    body = post(client, "where is my order ORD188600").json()
+    serialised = str(body)
+
+    for leak in (
+        "openrouter", "402", "Insufficient credits", "purchased credits",
+        "claude-haiku", "settings/credits", "error",
+    ):
+        assert leak.lower() not in serialised.lower(), f"{leak!r} leaked"
+
+    assert body["answer_source"] == "deterministic"
+    assert body["answer_source_reason"] == (
+        "automatic drafting was unavailable, so a standard reply was used"
+    )
+
+
+def test_an_unrecognised_internal_reason_falls_back_to_a_vague_phrase(client, monkeypatch):
+    """
+    The default has to be safe. A reason added to `drafting.py` without a
+    matching entry here should make the message vaguer, never disclose it.
+    """
+    from app import chat as chat_module
+
+    real_triage = chat_module.TriageAgent.triage_ticket
+
+    async def stubbed(self, ticket, batch_id):
+        response, triaged = await real_triage(self, ticket, batch_id)
+        response.draft_provenance = {
+            "generated_by": "template",
+            "reason": "SOME NEW INTERNAL REASON nobody mapped, host=db-7.internal",
+        }
+        return response, triaged
+
+    monkeypatch.setattr(chat_module.TriageAgent, "triage_ticket", stubbed)
+
+    body = post(client, "where is my order ORD188600").json()
+    assert "internal" not in str(body).lower()
+    assert body["answer_source_reason"] == (
+        "a standard reply was used rather than a drafted one"
+    )

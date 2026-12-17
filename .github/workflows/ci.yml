@@ -84,6 +84,22 @@ jobs:
       - name: Generate the complaint export
         run: python -m scripts.generate_client_data --count 2000 --seed 7
 
+      # Migrations, proven rather than assumed. Up from empty, checked against
+      # the models, down to nothing, and up again. `alembic check` fails if
+      # autogenerate would emit anything -- i.e. if a model changed without a
+      # migration, which is how a deployed container once crash-looped on
+      # "column tickets.external_id does not exist". Runs before the suite,
+      # which rebuilds this database for itself afterwards (see conftest.py).
+      - name: Migrations apply, match the models, and reverse
+        env:
+          DATABASE_URL: postgresql+asyncpg://triage:ci@localhost:5432/triage_test
+        run: |
+          python -m alembic upgrade head
+          python -m alembic check
+          python -m alembic downgrade base
+          python -m alembic upgrade head
+          python -m alembic check
+
       - name: Tests against PostgreSQL
         run: python -m pytest -q
         env:
@@ -108,7 +124,55 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - run: npm run build
+
+      # The real Netlify build command, not `npm run build`. What it adds is
+      # the /api/* proxy, and the order of the rules is the thing being
+      # checked: Netlify takes the first match, so a catch-all ahead of the
+      # API rule would send the chat endpoint to index.html -- the 404 the
+      # live site was serving when LOG-002 was audited.
+      - name: Netlify build proxies /api/* to the backend, ahead of the SPA fallback
+        env:
+          BACKEND_ORIGIN: https://backend.example.com/
+        run: |
+          bash scripts/netlify-build.sh
+          cat dist/_redirects
+          head -1 dist/_redirects | grep -qx '/api/\*  https://backend.example.com/api/:splat  200!'
+          tail -1 dist/_redirects | grep -qx '/\*  /index.html  200'
+
+      - name: Netlify build refuses a non-https backend
+        env:
+          BACKEND_ORIGIN: http://backend.example.com
+        run: |
+          if bash scripts/netlify-build.sh; then
+            echo "accepted an http origin" >&2; exit 1
+          fi
+
+      - name: Netlify build without a backend omits the proxy rather than guessing
+        run: |
+          bash scripts/netlify-build.sh
+          ! grep -q '^/api/' dist/_redirects
+
+  # Dependencies are installed from lockfiles, never committed. 18,141 files
+  # of frontend/node_modules were tracked until LOG-002; a .gitignore entry
+  # cannot untrack what is already committed, so this checks the index.
+  repo-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No dependency directories are tracked
+        run: |
+          tracked="$(git ls-files | grep -E '(^|/)(node_modules|venv|\.venv)/' || true)"
+          if [ -n "$tracked" ]; then
+            echo "$tracked" | head -20
+            echo "$(echo "$tracked" | wc -l) dependency files are tracked" >&2
+            exit 1
+          fi
+      - name: No serverless function takes a caller-supplied prompt
+        run: |
+          if [ -d netlify/functions ] && grep -rlE 'body\.(system|prompt)' netlify/functions; then
+            echo "a function forwards a caller-supplied prompt to a model" >&2
+            exit 1
+          fi
 
   frontend:
     runs-on: ubuntu-latest
