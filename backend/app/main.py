@@ -72,7 +72,7 @@ agent = TriageAgent(history_provider=lambda ticket: store.customer_history(ticke
 audit = AuditLog()
 # The customer-facing surface. Shares the agent, so there is one pipeline and
 # one set of guardrails rather than two that can drift apart.
-chat_service = ChatService(agent, get_settings())
+chat_service = ChatService(agent, get_settings(), store)
 
 # Streaming responses must not be buffered by an intermediate proxy, or the UI
 # shows nothing until the stream closes.

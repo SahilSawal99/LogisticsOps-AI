@@ -42,6 +42,22 @@ TEST_API_KEYS = ",".join([
 ])
 
 
+# At import, not in a fixture. pytest imports this file before it collects any
+# test module, and test modules import `app.main`, which builds the agent --
+# and its LLM client -- at import time. A fixture runs too late: the client has
+# already read the real key from backend/.env, and clearing the environment
+# afterwards does not take it back. That is how a run made real calls to
+# OpenRouter as soon as a chat test sent a message the rules could not place.
+# An environment variable beats the .env file in pydantic-settings, so these
+# win from the first Settings ever built.
+os.environ["OPENROUTER_API_KEY"] = ""
+os.environ["LLM_DRAFTING_ENABLED"] = "false"
+# The suite exercises the stub order system on purpose, and production refuses
+# stub data. Set here for the same reason as the key: the app reads its
+# settings at import. Tests about production set APP_MODE themselves.
+os.environ.setdefault("APP_MODE", "test")
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _no_network_by_default() -> None:
     """

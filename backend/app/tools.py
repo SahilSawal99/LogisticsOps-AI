@@ -88,6 +88,34 @@ ORDER_SYSTEM_ADAPTER: OrderSystemAdapter = StubOrderSystem()
 
 
 async def get_order_status(order_ref: str | None) -> dict[str, Any]:
+    """
+    Look an order up, or say plainly that no order system is connected.
+
+    With APP_MODE=production and only the stub adapter, there is no real order
+    system, and the stub invents a plausible record for any reference --
+    status, carrier, last scan. The live deploy was telling customers "I've
+    found your order" for orders that do not exist, while its own startup log
+    claimed demo data was refused. Production now gets
+    `integration_not_configured` and no record at all.
+
+    Demo and test modes keep the stub, labelled `source: "stub"` on every
+    response as before.
+    """
+    from .config import get_settings
+
+    if (
+        order_ref
+        and isinstance(ORDER_SYSTEM_ADAPTER, StubOrderSystem)
+        and not get_settings().demo_data_allowed
+    ):
+        return {
+            "found": False,
+            "unavailable": True,
+            "source": "none",
+            "order_ref": order_ref,
+            "error": "integration_not_configured",
+            "note": "No order system is connected, so no order record exists to read.",
+        }
     return await ORDER_SYSTEM_ADAPTER.get_order_status(order_ref or "")
 
 

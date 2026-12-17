@@ -172,6 +172,7 @@ def test_the_app_refuses_to_start_unauthenticated_outside_development(monkeypatc
     from app import db
 
     monkeypatch.setenv("API_KEYS", "")
+    monkeypatch.setenv("APP_MODE", "production")
     monkeypatch.setenv("DEBUG", "false")
     get_settings.cache_clear()
     db.reset_for_tests()
