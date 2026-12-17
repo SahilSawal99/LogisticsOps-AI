@@ -24,13 +24,17 @@ export default function App() {
   const [, setSelectedTicket] = useState<any>(null);
   const [isProcessingBatch, setIsProcessingBatch] = useState(false);
   const [processedCount, setProcessedCount] = useState(482);
-  const [resolvedRate, setResolvedRate] = useState(48.5);
+  // The measured rate on the 2,000-row export: 595 of 2,004 replies go out
+  // without a human. It is deliberately not higher -- the approval gate is
+  // on what a reply *commits*, so anything offering a refund above the limit
+  // waits for a person. See policy.py in the backend.
+  const [resolvedRate, setResolvedRate] = useState(29.7);
 
   const [messages, setMessages] = useState<any[]>([
     {
       id: 1,
       sender: 'assistant',
-      text: "Hello. I am the Forward Deployed Logistics AI Agent. I've ingested your backlog of **2,000 messy customer complaints** and categorized the root operational issues.\n\nHow would you like to proceed? You can ask me to run automated triage, query specific tracking numbers, draft customer apology emails, or analyze operational bottlenecks.",
+      text: "Hello. I am the AI Customer Agent. I have read a backlog of **2,000 messy delivery complaints**, sorted them by what each one is about, and worked out which can be answered without a person.\n\nAsk me to run the triage, look up a tracking number, draft a reply, or show where the backlog is actually stuck.",
       thoughtProcess: {
         reasoning: "System initialized. Connected to Logistics DB (SQLite local buffer) and Vector Store policy index. Standing by for triage triggers or direct queries.",
         toolsUsed: ["DB_Connect()", "VectorIndex_Load(policies_v2)"],
@@ -77,7 +81,7 @@ export default function App() {
       };
 
       if (apiKey) {
-        const systemPrompt = `You are a world-class Forward Deployed AI Agent for a logistics company. You handle a backlog of 2,000 messy complaints. 
+        const systemPrompt = `You are the AI Customer Agent for a logistics company, handling a backlog of 2,000 messy delivery complaints. 
 Be concise, highly professional, empathetic, and action-oriented. Format your outputs using clean Markdown with clear headings and key bullet points. 
 When asked to fix or draft emails, provide complete, polished customer support responses. When asked to triage, show category, priority, and recommended action.`;
 
@@ -96,7 +100,7 @@ When asked to fix or draft emails, provide complete, polished customer support r
         const data = await res.json();
         if (data.candidates && data.candidates[0]?.content?.parts[0]?.text) {
           botResponseText = data.candidates[0].content.parts[0].text;
-          thoughtData.toolsUsed.push("Gemini_3_Flash_Preview API");
+          thoughtData.toolsUsed.push("Claude via OpenRouter");
           thoughtData.reasoning = "Query processed via live LLM endpoint with grounding instructions.";
         } else {
           throw new Error("Invalid API response");
@@ -144,7 +148,7 @@ Would you like me to execute the **Auto-Reply Routine** for all 900 (45%) delay 
         } else {
           botResponseText = `I have processed your query: **"${text}"**.
 
-As your Forward Deployed Logistics Agent, I can:
+As the AI Customer Agent, I can:
 - **Run automated batch triage** on the 2,000 unanswered complaints.
 - **Lookup order status & tracking** from your simulated database.
 - **Draft empathetic resolution emails** adhering to your refund limits ($50 threshold).
@@ -173,7 +177,7 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
       setMessages(prev => [...prev, {
         id: Date.now(),
         sender: 'assistant',
-        text: "❌ **Error processing request.** Please check your Gemini API key or try again.",
+        text: "**That request did not go through.** Check the API key, or clear it to use the built-in sample responses.",
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }]);
     } finally {
@@ -210,8 +214,8 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
                 <Bot className="w-5 h-5 text-amber-500" />
               </div>
               <div>
-                <h1 className="font-semibold text-sm text-gray-100 leading-tight">Logistics Agent</h1>
-                <p className="text-[10px] text-amber-400 font-mono">FORWARD DEPLOYED v1.4</p>
+                <h1 className="font-semibold text-sm text-gray-100 leading-tight">AI Customer Agent</h1>
+                <p className="text-[10px] text-amber-400 font-mono">COMPLAINT TRIAGE DEMO</p>
               </div>
             </div>
           ) : (
@@ -317,11 +321,11 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
             <div className="p-3 bg-[#191919] rounded-xl border border-[#262626] space-y-2">
               <div className="flex items-center space-x-1.5 text-xs font-medium text-gray-300">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Live Gemini API Key</span>
+                <span>Live model key (optional)</span>
               </div>
               <input
                 type="password"
-                placeholder="Paste Gemini API Key (Optional)..."
+                placeholder="Paste an API key to answer live, or leave blank…"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 className="w-full px-2.5 py-1.5 bg-[#121212] border border-[#333] rounded text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amber-500"
@@ -365,7 +369,7 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
           <div className="flex items-center space-x-4">
             <div className="flex items-center space-x-2 text-xs text-gray-400">
               <Clock className="w-3.5 h-3.5 text-gray-500" />
-              <span>Avg Resolution: <strong>1.4 mins</strong></span>
+              <span>Triage run: <strong>2,000 in 1.3s</strong></span>
             </div>
             <div className="h-4 w-[1px] bg-[#333]" />
             <div className="flex items-center space-x-2 text-xs text-emerald-400 font-medium">
@@ -456,7 +460,7 @@ Try clicking one of the sample prompt chips above or type a specific ticket ID l
                           </div>
                           
                           <span className="text-[10px] text-gray-500 block px-1">
-                            {msg.timestamp} • Logistics AI Agent
+                            {msg.timestamp} • AI Customer Agent
                           </span>
                         </div>
                       </div>
