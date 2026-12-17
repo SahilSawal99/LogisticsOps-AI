@@ -45,7 +45,7 @@ repository and, where it could be, checked locally.
 
    | variable | what to put |
    |---|---|
-   | `API_KEYS` | mint one locally: `cd backend && python -m scripts.mint_api_key you admin`, then paste the digest line it prints — **not** the secret |
+   | `API_KEYS` | mint one locally: `cd backend && python -m scripts.mint_api_key you admin`. Paste **only the value** — everything after `API_KEYS=`, shaped `<64 hex characters>:<name>:<role>` — **not** the secret it prints, and not the `API_KEYS=` prefix. (The backend now tolerates the prefix, but an older deploy refuses to start on it.) |
    | `CORS_ORIGINS` | only the origins whose *browser* calls this API directly — the operations console, if you deploy it. **Not** the public site: it goes through the Netlify proxy, which CORS does not govern. Never `*`. |
    | `OPENROUTER_API_KEY` | optional; without it the agent answers from rules and templates, and every response says so in `answer_source` |
 

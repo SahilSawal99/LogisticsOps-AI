@@ -298,3 +298,43 @@ def test_the_anonymous_principal_is_named_in_the_record_not_blank():
     """An audit entry reading "unknown" is worse than one that says why."""
     assert "unauthenticated" in ANONYMOUS.name
     assert ANONYMOUS.is_anonymous
+
+
+# --------------------------------------------------------------------------- #
+# A key list pasted into a hosting dashboard
+#
+# Render takes the variable's name and value in separate fields. Copying the
+# line from `.env` -- which DEPLOYMENT.md pointed at -- puts `API_KEYS=` inside
+# the value, and the service refused to start with "Malformed API_KEYS entry".
+# --------------------------------------------------------------------------- #
+
+_DIGEST = "276f47411e2c0515dc8d03ed66a6f6cb9c09ba1d60a19cfabca90d84e1fc4274"
+
+
+@pytest.mark.parametrize("pasted", [
+    f"{_DIGEST}:compose.admin:admin",
+    f"API_KEYS={_DIGEST}:compose.admin:admin",
+    f"api_keys={_DIGEST}:compose.admin:admin",
+    f'API_KEYS="{_DIGEST}:compose.admin:admin"',
+    f"API_KEYS='{_DIGEST}:compose.admin:admin'",
+    f"  API_KEYS={_DIGEST}:compose.admin:admin  \n",
+])
+def test_the_whole_env_line_pasted_as_the_value_still_parses(pasted):
+    from app.auth import parse_api_keys
+
+    principals = parse_api_keys(pasted)
+    assert list(principals) == [_DIGEST]
+    assert principals[_DIGEST].name == "compose.admin"
+
+
+@pytest.mark.parametrize("still_wrong", [
+    "API_KEYS=not-a-digest:dana:admin",
+    "API_KEYS=" + "a" * 64 + ":dana",
+    "API_KEYS=" + "a" * 64 + ":dana:emperor",
+])
+def test_forgiving_the_prefix_does_not_forgive_a_bad_entry(still_wrong):
+    """Only the paste wrapper is stripped. The entries are as strict as ever."""
+    from app.auth import parse_api_keys
+
+    with pytest.raises(ValueError):
+        parse_api_keys(still_wrong)
