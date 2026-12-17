@@ -97,6 +97,21 @@ def parse_api_keys(raw: str) -> dict[str, Principal]:
     reads as something else.
     """
     principals: dict[str, Principal] = {}
+
+    # Forgive one paste mistake, and only one: the whole `.env` line pasted
+    # into a hosting dashboard's value box, so the value itself begins
+    # `API_KEYS=`, sometimes wrapped in the quotes a .env file allows. Render
+    # asks for the name and the value in separate fields, and copying the
+    # line from `.env` -- which the deployment guide pointed at -- produces
+    # exactly this, and a service that will not start. Stripping it changes
+    # nothing about what counts as a valid key: every entry below is still
+    # checked as strictly as before.
+    raw = raw.strip()
+    if raw.upper().startswith("API_KEYS="):
+        raw = raw[len("API_KEYS="):].strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        raw = raw[1:-1].strip()
+
     for entry in raw.split(","):
         entry = entry.strip()
         if not entry:
