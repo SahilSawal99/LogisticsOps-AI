@@ -1,0 +1,227 @@
+"""Application settings. Every secret comes from the environment, never source."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BASE_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    host: str = "0.0.0.0"
+    port: int = 8000
+    debug: bool = False
+
+    # Comma-separated list of allowed browser origins. "*" is rejected at startup
+    # when debug is off, because the API returns customer data.
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+
+    # --- LLM (optional) -----------------------------------------------------
+    # With no key set, the agent runs fully on its deterministic path: rules for
+    # classification, templates for replies. Every endpoint still works.
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+
+    # Two tiers, because the two jobs have different economics. Classification
+    # runs over the whole export and needs to be cheap; a customer-facing reply
+    # is written once, is read by a person, and needs to be good.
+    #
+    # `openrouter_model` is kept as the drafting model's alias so existing .env
+    # files and tests that set it keep working.
+    classifier_model: str = "anthropic/claude-haiku-5.5"
+    # Haiku 5.5 writes a four-paragraph support reply perfectly well at
+    # $0.10/$0.50 per Mtok. Sonnet 5.5 is 20x the price for prose a customer
+    # cannot tell apart; set DRAFTING_MODEL in .env to raise it where the
+    # account has the credit for it.
+    drafting_model: str = "anthropic/claude-haiku-5.5"
+
+    # Per-million-token prices, used for the cost ledger and the budget ceiling.
+    # Kept in config rather than hardcoded: provider prices change, and a wrong
+    # price here would silently under-report spend.
+    model_prices_usd_per_mtok: str = (
+        "anthropic/claude-haiku-5.5=0.10/0.50,"
+        "anthropic/claude-sonnet-5.5=2.00/10.00,"
+        "anthropic/claude-opus-4.5=5.00/25.00,"
+        "openai/gpt-4.1-mini=0.40/1.60"
+    )
+
+    # Tried in order when the preferred model cannot be used -- today that
+    # means the account is out of credit (HTTP 402), which no retry fixes.
+    # A free model keeps the agent on its model path at zero cost instead of
+    # dropping the whole export back to templates, and the preferred model is
+    # used again as soon as the account has credit.
+    #
+    # Comma-separated. Empty disables failover.
+    fallback_models: str = "nvidia/nemotron-3.5-lightning:free"
+
+    # Extended thinking, off by default. Neither job here benefits from it:
+    # classification is a six-way choice and drafting is prose. Left on, Haiku
+    # 5.5 spent an entire 1,000-token budget on reasoning and returned an empty
+    # message, which the guardrails then had to reject as truncated. Turn it on
+    # only with a model and a token budget that can afford it.
+    llm_reasoning_enabled: bool = False
+
+    # --- LLM reliability ----------------------------------------------------
+    llm_connect_timeout_seconds: float = 5.0
+    llm_read_timeout_seconds: float = 45.0
+    llm_timeout_seconds: float = 45.0        # kept for backwards compatibility
+    llm_max_tokens: int = 1024
+    llm_max_attempts: int = 3                # 1 try + 2 retries
+    llm_backoff_base_seconds: float = 0.5
+    llm_backoff_max_seconds: float = 8.0
+    llm_max_concurrency: int = 8             # in flight at once, provider-friendly
+
+    # Circuit breaker: after this many consecutive failures the client stops
+    # calling the provider and fails fast, so one outage does not add 45s of
+    # timeout to every request. It half-opens after the cooldown.
+    llm_circuit_fail_threshold: int = 5
+    llm_circuit_cooldown_seconds: float = 30.0
+
+    # Identical prompts within this window reuse the first answer. Duplicate
+    # complaints are common in this export, so this is a real saving.
+    llm_cache_ttl_seconds: float = 900.0
+    llm_cache_max_entries: int = 2048
+
+    # Hard ceiling on spend for the life of the process. When it is reached the
+    # client refuses further calls and the agent degrades to rules and templates
+    # rather than running up a bill. 0 disables the ceiling.
+    llm_budget_usd: float = 5.0
+
+    # --- Agent behaviour ----------------------------------------------------
+    # Let the model write customer-facing replies. The draft is still checked by
+    # the guardrails in drafting.py and still gated by policy.py before it can be
+    # sent; this only decides who writes the prose.
+    llm_drafting_enabled: bool = True
+
+    # Drafting every one of 2,000 tickets at startup would cost real money for
+    # replies nobody has read. Batch uses templates; the LLM writes the reply
+    # when a ticket is actually opened or triaged on demand.
+    llm_draft_in_batch: bool = False
+
+    # --- Inbound webhooks ---------------------------------------------------
+    # Real-time complaints from the channels the client already uses. Each
+    # provider is off until its secret is set: an unconfigured provider answers
+    # 503 rather than accepting unverified traffic.
+    twilio_auth_token: str = ""          # WhatsApp and SMS; signs the body
+    mailgun_signing_key: str = ""        # email; signs timestamp+token
+    sendgrid_inbound_token: str = ""     # email; bearer only -- see app/inbound.py
+
+    # How stale a signed request may be. Mailgun's signature does not cover the
+    # body, so this window plus the single-use token is what stops a replay.
+    inbound_timestamp_tolerance_seconds: int = 300
+
+    # Largest webhook body accepted. An inbound email carries quoted history
+    # and sometimes an entire thread; past this it is refused rather than
+    # read into memory.
+    inbound_max_body_bytes: int = 1024 * 1024
+
+    # The public URL these webhooks are reached on. Twilio signs the URL it
+    # posted to, so behind a proxy that terminates TLS the scheme and host the
+    # app sees are not the ones Twilio signed, and verification fails until
+    # this is set to the real one.
+    inbound_public_base_url: str = ""
+
+    # --- Logging ------------------------------------------------------------
+    # "text" for a terminal, "json" for anything shipping logs to a collector.
+    log_level: str = "INFO"
+    log_format: str = "text"
+
+    # --- Database -----------------------------------------------------------
+    # PostgreSQL is the deployment target:
+    #   postgresql+asyncpg://user:password@host:5432/triage
+    # SQLite is the default so a clone runs with nothing else installed, and so
+    # the tests are fast. Both run the same schema; see app/db.py.
+    database_url: str = f"sqlite+aiosqlite:///{BASE_DIR / 'data' / 'triage.db'}"
+    db_echo: bool = False
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_timeout_seconds: int = 30
+    # Recycle below any proxy or database idle timeout, or a pooled connection
+    # comes back dead and the request that drew it fails.
+    db_pool_recycle_seconds: int = 1800
+
+    # --- Authentication -----------------------------------------------------
+    # Comma-separated <sha256>:<operator name>:<role>, roles viewer|approver|admin.
+    # Only digests live here: a leaked .env exposes no usable credential. Mint a
+    # key with `python -m scripts.mint_api_key`.
+    #
+    # Empty is allowed only with DEBUG=true. The app refuses to start otherwise,
+    # the same way it refuses a wildcard CORS origin, because these endpoints
+    # return customer data and can approve a refund.
+    api_keys: str = ""
+
+    # --- Agent policy -------------------------------------------------------
+    # Any remedy above this value, in the customer's own currency, goes to a human.
+    max_auto_approval_value: float = 50.0
+    # Severity at or above this goes to a human regardless of value.
+    severity_escalation_threshold: float = 0.80
+    # Confidence below this means the agent declines to classify and routes to a human.
+    min_classification_confidence: float = 0.35
+
+    # --- Data ---------------------------------------------------------------
+    complaints_csv: Path = BASE_DIR / "data" / "complaints_raw.csv"
+    knowledge_db_dir: Path = BASE_DIR / "rag_db"
+    upload_dir: Path = BASE_DIR / "uploads"
+    max_upload_bytes: int = 25 * 1024 * 1024
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def llm_enabled(self) -> bool:
+        return bool(self.openrouter_api_key.strip())
+
+    @property
+    def openrouter_model(self) -> str:
+        """Backwards-compatible alias for the drafting model."""
+        return self.drafting_model
+
+    @property
+    def api_key_principals(self) -> dict:
+        """{sha256 digest: Principal}. Parsed on each access, then cached by
+        lru_cache on get_settings, so a malformed entry fails loudly at startup."""
+        from .auth import parse_api_keys
+
+        return parse_api_keys(self.api_keys)
+
+    @property
+    def auth_configured(self) -> bool:
+        return bool(self.api_keys.strip())
+
+    @property
+    def fallback_model_list(self) -> list[str]:
+        return [m.strip() for m in self.fallback_models.split(",") if m.strip()]
+
+    @property
+    def model_prices(self) -> dict[str, tuple[float, float]]:
+        """
+        {model: (usd_per_mtok_in, usd_per_mtok_out)}.
+
+        A model missing from this table is priced at 0 and reported as unpriced
+        rather than guessed, so the ledger never invents a number.
+        """
+        prices: dict[str, tuple[float, float]] = {}
+        for entry in self.model_prices_usd_per_mtok.split(","):
+            entry = entry.strip()
+            if not entry or "=" not in entry:
+                continue
+            name, _, rates = entry.partition("=")
+            inp, _, out = rates.partition("/")
+            try:
+                prices[name.strip()] = (float(inp), float(out))
+            except ValueError:
+                continue
+        return prices
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

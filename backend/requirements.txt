@@ -1,14 +1,32 @@
+# Runtime
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 pydantic>=2.10.0
 pydantic-settings>=2.6.0
-python-multipart>=0.0.12
-sse-starlette>=2.1.0
-httpx>=0.27.0
+python-multipart>=0.0.12      # multipart form parsing, for file uploads
+httpx>=0.27.0                 # the optional LLM call
+
+# Persistence. PostgreSQL in production, SQLite for a clone that just runs and
+# for the test suite; the same schema is used on both. See app/db.py.
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30.0               # PostgreSQL driver
+aiosqlite>=0.20.0             # SQLite driver, for local use and tests
+alembic>=1.14.0               # migrations, once the schema stops being additive
+
+# Reference-document search (/api/rag/*). Heavy, and loaded lazily: a server
+# that never receives an upload never imports chromadb or the embedding model.
+chromadb>=1.5,<2
+# Pinned because it is the dependency that actually broke. chromadb's ONNX
+# embedder calls tokenizer.enable_truncation(), which newer `tokenizers`
+# removed, so an unpinned resolve gave a green local run and a red CI one:
+#   AttributeError: 'tokenizers.Tokenizer' object has no attribute
+#   'enable_truncation'
+# A transitive dependency with an unpinned range is a build that is only
+# reproducible by luck. Raise this deliberately, with the suite as the check.
+tokenizers>=0.21,<0.24
+pandas>=2.0.0
+openpyxl>=3.1.0               # pandas needs this to read .xlsx
+
+# Tests
 pytest>=8.3.0
 pytest-asyncio>=0.24.0
-langgraph>=0.2.0
-langchain-core>=0.3.0
-sentence-transformers>=2.5.0
-numpy>=1.26.0
-python-dotenv>=1.0.0
