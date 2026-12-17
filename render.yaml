@@ -64,6 +64,13 @@ services:
       - key: LOG_FORMAT
         value: json
 
+      # Public traffic reaches this service through the Netlify proxy and then
+      # Render's router, each appending to X-Forwarded-For, so the visitor is
+      # two entries from the right. Used only by the per-visitor chat limit;
+      # the global limits do not depend on it (see backend/app/ratelimit.py).
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"
+
       # The real deployment. Production refuses stub order data, demo
       # customer auth, empty API_KEYS and wildcard CORS. If this service is
       # meant to be a public showcase instead, set APP_MODE=demo -- every

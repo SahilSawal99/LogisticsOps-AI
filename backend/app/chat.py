@@ -279,6 +279,31 @@ class ChatService:
                 message_count=row.message_count,
             )
 
+    async def customer_messages_since(self, seconds: float) -> int:
+        """
+        Customer messages stored in the last `seconds`, across everyone.
+
+        The global rate limits count these rather than an in-memory tally, so
+        they hold across restarts: on Render's free plan every wake is one,
+        and an in-memory ceiling reset with it.
+        """
+        from datetime import timedelta
+
+        from sqlalchemy import func
+
+        cutoff = _now() - timedelta(seconds=seconds)
+        async with self._sessionmaker() as session:
+            return int(
+                (
+                    await session.execute(
+                        select(func.count(ChatMessageRow.id)).where(
+                            ChatMessageRow.role == "customer",
+                            ChatMessageRow.at >= cutoff,
+                        )
+                    )
+                ).scalar_one()
+            )
+
     async def _history(self, conversation_id: str) -> list[ChatMessageRow]:
         """The last few turns, oldest first. Bounded: a thread has no end."""
         limit = max(1, self._settings.chat_history_turns) * 2

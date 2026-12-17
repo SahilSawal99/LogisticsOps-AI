@@ -41,6 +41,7 @@ from pydantic import BaseModel, Field
 from .agent import TriageAgent, build_data_quality_report
 from .audit import AuditLog
 from .auth import RequireAdmin, RequireApprover, RequireViewer
+from .ratelimit import SlidingWindow, client_key
 from .chat import ChatService
 from .config import Settings, get_settings
 from .db import dispose_engine, get_sessionmaker, healthcheck, init_models
@@ -408,8 +409,54 @@ async def config(
     }
 
 
+_chat_per_client = SlidingWindow(limit=0, window=60.0)
+
+_BUSY = (
+    "We're receiving more messages than we can handle right now. Please try "
+    "again in a minute. Nothing has been changed on your order."
+)
+
+
+async def _admit_chat(http_request: Request) -> None:
+    """
+    Refuse a chat turn that would go over a rate limit, before any work.
+
+    Global ceilings first: they bound spend whoever is calling. Then the
+    per-client one, best effort -- see app/ratelimit.py. The refusal says
+    plainly what happened and that nothing changed; it never names which
+    limit, so a caller cannot probe for the shared ceiling.
+    """
+    settings = get_settings()
+    for seconds, limit, name in (
+        (86_400, settings.chat_rate_global_per_day, "global per-day"),
+        (60, settings.chat_rate_global_per_minute, "global per-minute"),
+    ):
+        if limit > 0 and await chat_service.customer_messages_since(seconds) >= limit:
+            logger.warning("Chat refused: %s limit of %d reached", name, limit)
+            raise HTTPException(
+                status_code=429,
+                detail=_BUSY,
+                headers={"Retry-After": "60" if seconds == 60 else "3600"},
+            )
+
+    _chat_per_client.limit = settings.chat_rate_per_client_per_minute
+    key = client_key(
+        http_request.headers.get("x-forwarded-for"),
+        http_request.client.host if http_request.client else None,
+        settings.trusted_proxy_hops,
+    )
+    verdict = _chat_per_client.hit(key)
+    if not verdict.allowed:
+        logger.warning("Chat refused: per-client limit for one caller")
+        raise HTTPException(
+            status_code=429,
+            detail=_BUSY,
+            headers={"Retry-After": str(verdict.retry_after)},
+        )
+
+
 @app.post("/api/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
+async def chat(request: ChatRequest, http_request: Request) -> ChatResponse:
     """
     Ask the agent a question, as a customer.
 
@@ -428,7 +475,13 @@ async def chat(request: ChatRequest) -> ChatResponse:
     Always answers with a `decision`. A provider that is down, a model that is
     unreachable and a case that could not be created are all answers, not
     errors: the customer is owed a reply either way.
+
+    **Rate limited.** It needs no credentials and each turn can call the
+    model, so without a limit a script could spend the model allowance and
+    leave real customers with template replies. Over a limit it answers 429
+    with Retry-After, before any work is done.
     """
+    await _admit_chat(http_request)
     return await chat_service.answer(request)
 
 

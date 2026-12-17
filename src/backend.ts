@@ -126,3 +126,29 @@ export const AWAKE_FOR_MS = 10 * 60_000;
 export function isProxyUnavailable(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
+
+/**
+ * What to tell a visitor the chat refused for being busy (HTTP 429).
+ *
+ * The backend rate-limits the public chat so a script cannot spend the model
+ * allowance. A refused visitor used to read "The service could not be
+ * reached", which is false -- it was reached, and it said no -- and gives
+ * them no idea when to come back.
+ */
+export function busyMessage(retryAfterSeconds: number | null): string {
+  const seconds = retryAfterSeconds && retryAfterSeconds > 0 ? retryAfterSeconds : 60;
+  const when =
+    seconds < 90
+      ? 'in a minute'
+      : seconds < 3600
+        ? `in about ${Math.ceil(seconds / 60)} minutes`
+        : 'later today';
+  return `We're receiving more messages than we can handle right now. Please try again ${when}.`;
+}
+
+/** The chat was refused for being busy; carries when to retry. */
+export class BusyError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super('busy');
+  }
+}

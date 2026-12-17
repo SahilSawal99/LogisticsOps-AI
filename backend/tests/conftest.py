@@ -52,6 +52,11 @@ TEST_API_KEYS = ",".join([
 # win from the first Settings ever built.
 os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["LLM_DRAFTING_ENABLED"] = "false"
+# The suite sends far more than 60 chat messages a minute. Rate limits are
+# off for it, and tests/test_ratelimit.py switches them on deliberately.
+os.environ["CHAT_RATE_GLOBAL_PER_MINUTE"] = "0"
+os.environ["CHAT_RATE_GLOBAL_PER_DAY"] = "0"
+os.environ["CHAT_RATE_PER_CLIENT_PER_MINUTE"] = "0"
 # The suite exercises the stub order system on purpose, and production refuses
 # stub data. Set here for the same reason as the key: the app reads its
 # settings at import. Tests about production set APP_MODE themselves.
