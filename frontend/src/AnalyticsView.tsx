@@ -123,7 +123,7 @@ export default function AnalyticsView() {
       </div>
 
       <Panel className="p-4">
-        <h3 className="text-sm font-black uppercase">What the run found</h3>
+        <h3 className="font-display text-h3 font-bold tracking-tight">What the run found</h3>
         <ul className="mt-2 space-y-2">
           {batch.findings.map((finding) => (
             <li
@@ -138,7 +138,7 @@ export default function AnalyticsView() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel className="p-4">
-          <h3 className="text-sm font-black uppercase">Complaints by category</h3>
+          <h3 className="font-display text-h3 font-bold tracking-tight">Complaints by category</h3>
           <div className="mt-2 h-72">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -160,7 +160,7 @@ export default function AnalyticsView() {
         </Panel>
 
         <Panel className="p-4">
-          <h3 className="text-sm font-black uppercase">Money at stake, by category</h3>
+          <h3 className="font-display text-h3 font-bold tracking-tight">Money at stake, by category</h3>
           <p className={`text-xs ${BRUTAL.muted}`}>
             Counting only the orders whose value could be read from the export.
           </p>
@@ -188,7 +188,7 @@ export default function AnalyticsView() {
       </div>
 
       <Panel className="p-4">
-        <h3 className="text-sm font-black uppercase">Why people are still needed</h3>
+        <h3 className="font-display text-h3 font-bold tracking-tight">Why people are still needed</h3>
         <ul className="mt-2 space-y-1">
           {batch.human_required.map((reason) => (
             <li key={reason} className="border-b border-black/20 py-1 text-sm font-medium">
@@ -215,7 +215,7 @@ function ModelOpsPanel({ metrics }: { metrics: MetricsResponse }) {
   if (!llm.enabled) {
     return (
       <Panel className="p-4">
-        <h3 className="text-sm font-black uppercase">Model</h3>
+        <h3 className="font-display text-h3 font-bold tracking-tight">Model</h3>
         <p className="mt-2 text-sm">
           No API key is configured. Rules classify every complaint and templates
           write every reply, so the figures below were produced without a model.
@@ -233,7 +233,7 @@ function ModelOpsPanel({ metrics }: { metrics: MetricsResponse }) {
 
   return (
     <Panel className="p-4">
-      <h3 className="text-sm font-black uppercase">Model</h3>
+      <h3 className="font-display text-h3 font-bold tracking-tight">Model</h3>
       {degraded && (
         <div className="mb-3 border-4 border-black bg-red-300 p-2 text-sm font-bold text-black">
           Running without the model: replies are coming from templates.
@@ -275,21 +275,21 @@ function ModelOpsPanel({ metrics }: { metrics: MetricsResponse }) {
 
       <dl className="mt-3 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
         <div className="flex justify-between border-b border-dashed border-gray-400 py-1">
-          <dt className="font-bold uppercase">classifier</dt>
+          <dt className="font-semibold">classifier</dt>
           <dd className="font-mono">{llm.classifier_model}</dd>
         </div>
         <div className="flex justify-between border-b border-dashed border-gray-400 py-1">
-          <dt className="font-bold uppercase">drafting</dt>
+          <dt className="font-semibold">drafting</dt>
           <dd className="font-mono">
             {llm.drafting_enabled ? llm.drafting_model : 'templates only'}
           </dd>
         </div>
         <div className="flex justify-between border-b border-dashed border-gray-400 py-1">
-          <dt className="font-bold uppercase">circuit</dt>
+          <dt className="font-semibold">circuit</dt>
           <dd className="font-mono">{llm.circuit.state}</dd>
         </div>
         <div className="flex justify-between border-b border-dashed border-gray-400 py-1">
-          <dt className="font-bold uppercase">cache hit rate</dt>
+          <dt className="font-semibold">cache hit rate</dt>
           <dd className="font-mono">{(llm.cache_hit_rate * 100).toFixed(1)}%</dd>
         </div>
       </dl>
