@@ -1,5 +1,5 @@
 /**
- * Complaint triage workspace.
+ * AI Customer Agent workspace.
  *
  * Five views, each backed by an endpoint that exists. The previous version had
  * seven tabs, three of which called chat endpoints that no longer exist (and
@@ -145,7 +145,7 @@ export default function App() {
               </div>
               <div>
                 <h1 className="font-display text-h1 font-extrabold leading-none tracking-tight text-ink">
-                  Complaint triage
+                  AI Customer Agent
                 </h1>
                 <p className="text-label font-medium text-ink/75">
                   2,000 delivery complaints, sorted and routed
@@ -244,7 +244,7 @@ function SignIn({ onSubmit }: { onSubmit: () => void }) {
         onSubmit={submit}
         className={`w-full max-w-md ${BRUTAL.card} ${BRUTAL.border} ${BRUTAL.shadow} p-6`}
       >
-        <h1 className="font-display text-h2 font-bold tracking-tight">Complaint triage</h1>
+        <h1 className="font-display text-h2 font-bold tracking-tight">AI Customer Agent</h1>
         <p className="mt-2 text-sm">
           This dashboard shows customer complaints and can approve replies that
           commit money, so it needs your operator key.
