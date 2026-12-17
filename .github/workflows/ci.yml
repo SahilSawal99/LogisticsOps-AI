@@ -92,6 +92,24 @@ jobs:
           # approval records.
           TEST_DATABASE_URL: postgresql+asyncpg://triage:ci@localhost:5432/triage_test
 
+  # The app at the repository root, which is the one Netlify serves. It had no
+  # CI of its own: every check here ran against `frontend/`, the operations
+  # console, which is not deployed anywhere. A break in the public app was
+  # therefore something only a visitor would find.
+  public-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

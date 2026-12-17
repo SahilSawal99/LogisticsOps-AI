@@ -212,6 +212,113 @@ class ApprovalRequest(BaseModel):
     notes: str | None = None
 
 
+# --------------------------------------------------------------------------- #
+# Chat: the customer-facing contract (LOG-001 Phase 1)
+# --------------------------------------------------------------------------- #
+
+
+class ChatDecision(str, Enum):
+    """
+    What happened to this query. The one field a caller must read.
+
+    Separate from `RouteDecision`, which says who handles a *ticket*. This
+    says what the agent did with a *question*, and the two are not the same:
+    a question can be answered while its ticket still waits for a human.
+    """
+
+    ANSWERED = "answered"
+    ESCALATED = "escalated"
+    NEEDS_MORE_INFO = "needs_more_info"
+    # The agent could not reach something it needed. Not an error the
+    # customer caused, and never dressed up as an answer.
+    UNAVAILABLE = "unavailable"
+
+
+class RiskLevel(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class ActionStatus(str, Enum):
+    """
+    What was actually done. Never claims more than the backend confirmed.
+
+    `RECORDED_NOT_SENT` exists because no mail provider is configured: a
+    reply is stored against the ticket and nothing leaves the building. Saying
+    "sent" would be the exact failure this ticket is written to prevent.
+    """
+
+    NONE = "none"
+    RECORDED_NOT_SENT = "recorded_not_sent"
+    APPROVAL_REQUIRED = "approval_required"
+    ESCALATED = "escalated"
+    FAILED = "failed"
+
+
+class Source(BaseModel):
+    """
+    One fact's provenance, carried to the customer-facing answer.
+
+    `retrieved_at` is when *this* fact was read, not when the response was
+    assembled: a policy clause loaded at startup and an order looked up a
+    moment ago have different ages, and collapsing them would hide that.
+    """
+
+    kind: str                      # "order_lookup" | "policy" | "ticket"
+    id: str | None = None
+    detail: str | None = None
+    retrieved_at: datetime
+    # "stub", "placeholder_policy_set", or a real provider's name. Carried so
+    # nothing can present demo data as live.
+    source: str = "unknown"
+
+
+class Escalation(BaseModel):
+    """Present only when a case really exists in the database."""
+
+    case_reference: str
+    reason: str
+    status: str = "open"
+    created_at: datetime
+
+
+class ChatRequest(BaseModel):
+    """
+    What the browser may send. Deliberately small.
+
+    There is no field for a system prompt, a role, a model or a temperature.
+    Those live on the server, and anything resembling one in `message` is
+    treated as complaint text, which is what it is.
+    """
+
+    message: str = Field(min_length=1, max_length=4000)
+    conversation_id: str | None = Field(default=None, max_length=64)
+    # Offered by the customer, never trusted as proof of identity on its own.
+    order_ref: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=40)
+
+
+class ChatResponse(BaseModel):
+    """The shape LOG-001 specifies, and the only shape /api/chat returns."""
+
+    conversation_id: str
+    answer: str
+    decision: ChatDecision
+    risk_level: RiskLevel
+    sources: list[Source] = Field(default_factory=list)
+    retrieved_at: datetime
+    escalation: Escalation | None = None
+    needs_more_information: list[str] = Field(default_factory=list)
+    action_status: ActionStatus = ActionStatus.NONE
+
+    # Not in the ticket's list, and useful enough to keep: which ticket this
+    # turn produced, so an operator can find it from a customer's reference.
+    ticket_id: str | None = None
+
+
 class DataQualityReport(BaseModel):
     """What is wrong with the export itself. The first thing the client needs."""
 

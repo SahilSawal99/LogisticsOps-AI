@@ -198,6 +198,61 @@ class AuditEventRow(Base):
     )
 
 
+class ConversationRow(Base):
+    """
+    One customer's thread. Created on the first message and kept.
+
+    The ticket asks for context across messages, which needs somewhere to
+    keep it. Identity fields live here rather than on each turn because they
+    are a property of the person, and because Phase 3's ownership check needs
+    one place to ask "has this conversation been verified?".
+    """
+
+    __tablename__ = "conversations"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, index=True
+    )
+
+    # What the customer has told us. Claimed, not proven: `ownership_verified`
+    # is the only field that means anything has been checked.
+    order_ref: Mapped[str | None] = mapped_column(String(64), index=True)
+    email: Mapped[str | None] = mapped_column(String(320))
+    phone: Mapped[str | None] = mapped_column(String(40))
+    ownership_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ChatMessageRow(Base):
+    """
+    One turn. Both sides are stored: replaying only the customer's half would
+    lose what the agent already told them, and the agent would repeat itself.
+    """
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversation_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    role: Mapped[str] = mapped_column(String(16))          # "customer" | "agent"
+    content: Mapped[str] = mapped_column(Text)
+
+    # Only on an agent turn: what was decided and why, so a thread can be
+    # audited without re-running anything.
+    decision: Mapped[str | None] = mapped_column(String(32))
+    risk_level: Mapped[str | None] = mapped_column(String(16))
+    ticket_id: Mapped[str | None] = mapped_column(String(64))
+
+    __table_args__ = (
+        Index("ix_chat_messages_conv_at", conversation_id, at),
+    )
+
+
 class BatchResultRow(Base):
     """
     The most recent whole-export triage run, stored whole.
