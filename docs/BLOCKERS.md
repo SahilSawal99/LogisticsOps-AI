@@ -102,6 +102,21 @@ cleaned_before_it_is_sent`, and by the renderer's own tests; it is **not**
 confirmed that the live model takes up the `**bold**` the chat prompt now
 permits. Re-run `backend/eval/` once the account has credit to settle that.
 
+**What was spending it, found 18 December 2026.** The account's free tier
+allows 50 model requests a day; `GET /api/v1/key` reports `is_free_tier: true`
+and the account has never bought credit, so paid models answer 402 and every
+`:free` model answers `free-models-per-day`. The backend itself was the main
+consumer: its startup re-triage sent the same ~60 rule-abstained tickets to the
+model on every boot, 60 to 64 calls per start across 23 measured starts. On a
+host that sleeps when idle, every wake is a boot, so the allowance would be gone
+before any customer arrived. Startup is now rules-only
+(`LLM_CLASSIFY_ON_STARTUP=false`): a real start now reports `over 0 call(s)`,
+with identical triage counts. The allowance now goes to customers.
+
+**To restore live replies:** either wait for the daily reset (00:00 UTC), which
+gives 50 requests, or add $10 of credit on OpenRouter, which unlocks 1,000 free
+requests a day and the paid models.
+
 ---
 
 ## 6. There is no deployed backend, so the live site cannot answer

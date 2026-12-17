@@ -371,3 +371,95 @@ def test_the_data_quality_report_handles_an_empty_export():
     report = build_data_quality_report([])
     assert report.total_rows == 0
     assert report.pct_without_order_ref == 0.0
+
+
+# --------------------------------------------------------------------------- #
+# Startup must not spend the model allowance
+#
+# Every boot used to send the same ~60 rule-abstained tickets to the model:
+# 60 to 64 calls per start, measured. A free OpenRouter account gets 50 a day,
+# and a host that sleeps when idle boots on every wake -- so the allowance was
+# gone before any customer typed, and every chat reply fell back to a template.
+# --------------------------------------------------------------------------- #
+
+def _abstaining_tickets(n: int = 6):
+    # Too vague for the rules to place, so each one wants a second opinion.
+    return [
+        make_ticket("hello I have a question about the thing", complaint_id=f"V{i}")
+        for i in range(n)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_batch_without_the_model_never_calls_it(monkeypatch):
+    from app.schemas import Classification
+
+    agent = TriageAgent(Settings(openrouter_api_key="test-key"))
+    assert agent.llm.enabled, "the test means nothing unless the model is available"
+    calls = 0
+
+    async def counting(*_a, **_k):
+        nonlocal calls
+        calls += 1
+        return Classification(
+            category=IssueCategory.BILLING, confidence=0.9, severity=0.0, method="llm"
+        )
+
+    monkeypatch.setattr(agent.llm, "classify", counting)
+    result = await agent.run_batch(_abstaining_tickets(), use_llm=False)
+
+    assert calls == 0
+    assert result.total_tickets == 6
+
+
+@pytest.mark.asyncio
+async def test_a_batch_with_the_model_still_asks_it_where_rules_abstain(monkeypatch):
+    """The other half: the explicit batch keeps its second opinion."""
+    from app.schemas import Classification
+
+    agent = TriageAgent(Settings(openrouter_api_key="test-key"))
+    calls = 0
+
+    async def counting(*_a, **_k):
+        nonlocal calls
+        calls += 1
+        return Classification(
+            category=IssueCategory.BILLING, confidence=0.9, severity=0.0, method="llm"
+        )
+
+    monkeypatch.setattr(agent.llm, "classify", counting)
+    await agent.run_batch(_abstaining_tickets(), use_llm=True)
+
+    assert calls == 6
+
+
+def test_startup_triage_is_rules_only_by_default():
+    assert Settings.model_fields["llm_classify_on_startup"].default is False
+
+
+def test_startup_passes_the_setting_to_the_batch(monkeypatch):
+    """
+    Not just a default that nothing reads: drive the real lifespan and see what
+    the startup batch was actually asked to do.
+    """
+    from fastapi.testclient import TestClient
+
+    from app import db
+    from app.config import get_settings
+    import app.main as main
+
+    seen: dict[str, object] = {}
+    real = main.agent.run_batch
+
+    async def spy(tickets, **kwargs):
+        seen.update(kwargs)
+        return await real(tickets, **kwargs)
+
+    monkeypatch.setattr(main.agent, "run_batch", spy)
+    get_settings.cache_clear()
+    db.reset_for_tests()
+    with TestClient(main.app):
+        pass
+    db.reset_for_tests()
+
+    assert seen.get("use_llm") is False
