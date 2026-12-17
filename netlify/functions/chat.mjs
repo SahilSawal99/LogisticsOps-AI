@@ -71,7 +71,12 @@ export default async (request) => {
     });
   }
 
-  const key = process.env.OPENROUTER_API_KEY;
+  // Trimmed, because an environment variable set to whitespace is set as far
+  // as `!key` is concerned. On the first deploy that produced an Authorization
+  // header of "Bearer " and OpenRouter's own "Missing Authentication header"
+  // came back to the page, which is a true message about the wrong thing: the
+  // key is not malformed, it is absent.
+  const key = (process.env.OPENROUTER_API_KEY || '').trim();
   if (!key) {
     // Not an error: the page falls back to its built-in sample answers, and
     // says so rather than looking broken.
