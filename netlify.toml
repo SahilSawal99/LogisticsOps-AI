@@ -28,3 +28,12 @@
 [build]
   command = "bash scripts/netlify-build.sh"
   publish = "dist"
+
+# The backend the public chat talks to. Not a secret: it is a public URL, and
+# every browser that uses the site would learn it anyway. Set here rather than
+# in Netlify's dashboard so it is reviewable and revertible in a pull request.
+# scripts/netlify-build.sh turns it into the /api/* proxy in dist/_redirects.
+# A value set in Netlify's own environment-variable settings would take its
+# place, which is how to point a branch or a fork somewhere else.
+[build.environment]
+  BACKEND_ORIGIN = "https://triage-api-ip42.onrender.com"
