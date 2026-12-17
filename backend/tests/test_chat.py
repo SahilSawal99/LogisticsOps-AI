@@ -562,4 +562,3 @@ def test_an_unrecognised_internal_reason_falls_back_to_a_vague_phrase(client, mo
     assert body["answer_source_reason"] == (
         "a standard reply was used rather than a drafted one"
     )
-
