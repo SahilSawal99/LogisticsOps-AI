@@ -1,0 +1,16 @@
+# Netlify build configuration.
+#
+# The site itself is the demo in src/ -- unchanged. What this adds is the
+# serverless function in netlify/functions/, so the demo can answer with a
+# live model without the key ever reaching a browser.
+#
+# Pointing the build at the real console in frontend/ is a different change
+# and needs a backend first: see DEPLOYMENT.md.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"

@@ -529,3 +529,126 @@ async def test_a_missing_date_reads_as_unknown_not_as_corruption() -> None:
     ])
     assert "date unknown" in block
     assert "date unkno," not in block
+
+
+@pytest.mark.asyncio
+async def test_quoting_the_customers_own_order_reference_is_allowed() -> None:
+    """
+    From a real run: a customer wrote "order SO70401", ingestion normalised it
+    to ORD70401, and the model quoted the customer back. That is the helpful
+    thing to do, and the check used to call it invented.
+    """
+    ticket = _ticket(
+        IssueCategory.TRACKING_DELAY,
+        text="I need to know if this is arriving before the 3rd (order SO70401)",
+        order_ref="ORD70401",
+    )
+    order, policy = await _evidence(IssueCategory.TRACKING_DELAY, order_ref="ORD70401")
+    body = (
+        "Hi Sam,\n\nThanks for chasing this up, and I am sorry for the wait you "
+        "have had. I have looked at order SO70401 and I am chasing the carrier "
+        "for its next movement now." + SIGNOFF
+    )
+    assert validate_draft(body, ticket, order, policy).ok
+
+
+@pytest.mark.asyncio
+async def test_a_reference_whose_digits_appear_nowhere_is_still_caught() -> None:
+    """Loosening the prefix must not loosen the thing that matters."""
+    ticket = _ticket(
+        IssueCategory.TRACKING_DELAY,
+        text="where is my parcel (order SO70401)",
+        order_ref="ORD70401",
+    )
+    order, policy = await _evidence(IssueCategory.TRACKING_DELAY, order_ref="ORD70401")
+    body = (
+        "Hi Sam,\n\nThanks for getting in touch about this delay today. I have "
+        "looked at order ORD999123 and can see it is still with the depot "
+        "awaiting its next movement." + SIGNOFF
+    )
+    verdict = validate_draft(body, ticket, order, policy)
+    assert not verdict.ok
+    assert any("order reference" in v for v in verdict.violations)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "I can understand why you're upset about this, and I am sorry.",
+        "We have had a few pickups delayed this week and yours was one.",
+        "I have grouped this with your earlier message so nothing is missed.",
+    ],
+)
+async def test_ordinary_words_containing_a_carrier_name_are_not_flagged(
+    sentence: str,
+) -> None:
+    """
+    "ups" is inside "upset", "pickups" and "groups". A substring match made
+    the single most common word in an apology -- upset -- look like the
+    carrier UPS, and it threw away every draft that used it.
+    """
+    ticket = _ticket(IssueCategory.TRACKING_DELAY)
+    order, policy = await _evidence(IssueCategory.TRACKING_DELAY)
+    body = (
+        f"Hi Sam,\n\n{sentence} I have looked at order ORD188600 and I am "
+        "chasing the carrier for its next movement right now." + SIGNOFF
+    )
+    verdict = validate_draft(body, ticket, order, policy)
+    assert verdict.ok, verdict.summary
+
+
+@pytest.mark.asyncio
+async def test_a_genuinely_wrong_carrier_is_still_caught() -> None:
+    """Word boundaries must not weaken the check it exists for."""
+    ticket = _ticket(IssueCategory.TRACKING_DELAY)
+    order, policy = await _evidence(IssueCategory.TRACKING_DELAY)
+    wrong = "UPS" if order.get("carrier", "").lower() != "ups" else "FedEx"
+    body = (
+        f"Hi Sam,\n\nThanks for your patience with this one. I have chased "
+        f"{wrong} for an update on your parcel and will come back to you as "
+        "soon as they reply." + SIGNOFF
+    )
+    verdict = validate_draft(body, ticket, order, policy)
+    assert not verdict.ok
+    assert any("carrier" in v for v in verdict.violations)
+
+
+@pytest.mark.asyncio
+async def test_quoting_an_amount_the_customer_stated_is_allowed() -> None:
+    """
+    From a real complaint: "you billed me 189.34 USD and the checkout said
+    253 dollars". The order value is 253. Repeating 189.34 back is the whole
+    job of answering a billing dispute.
+    """
+    ticket = _ticket(
+        IssueCategory.BILLING,
+        text="you billed me 189.34 USD and the checkout said 253 dollars",
+        order_value=253.0,
+    )
+    order, policy = await _evidence(IssueCategory.BILLING)
+    body = (
+        "Hi Sam,\n\nThanks for letting me know, and I am sorry about this. I "
+        "can see the 189.34 USD you were billed against the 253 you were "
+        "quoted, and I am having both checked against our payment records "
+        "now. I will confirm before anything is processed." + SIGNOFF
+    )
+    assert validate_draft(body, ticket, order, policy).ok
+
+
+@pytest.mark.asyncio
+async def test_an_amount_in_neither_the_evidence_nor_the_complaint_is_caught() -> None:
+    ticket = _ticket(
+        IssueCategory.BILLING,
+        text="you billed me 189.34 USD for this order",
+        order_value=253.0,
+    )
+    order, policy = await _evidence(IssueCategory.BILLING)
+    body = (
+        "Hi Sam,\n\nThanks for getting in touch about the charge today. If we "
+        "have overcharged you, we can return the $4,912.55 difference once "
+        "the processor confirms it." + SIGNOFF
+    )
+    verdict = validate_draft(body, ticket, order, policy)
+    assert not verdict.ok
+    assert any("amount" in v for v in verdict.violations)

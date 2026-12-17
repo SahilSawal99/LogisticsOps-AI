@@ -219,13 +219,30 @@ def validate_draft(
         violations.append(f"unfilled placeholder or AI disclosure: {artefact.group(0)!r}")
 
     # -- invented order references ----------------------------------------- #
-    known_refs = {
-        (ticket.order_ref or "").lower(),
-        str(order_status.get("order_ref") or "").lower(),
-    } - {""}
+    #
+    # Compared on digits, and the customer's own wording counts as evidence.
+    #
+    # Both of those come from a real run. A customer wrote "order SO70401";
+    # ingestion normalises that to ORD70401; the model quoted the customer's
+    # reference back, which is the helpful thing to do, and this check called
+    # it invented. Two of five rejections in a 40-complaint sample were this
+    # same false positive, and each one cost a good draft.
+    #
+    # What must still be caught is a reference with digits that appear
+    # nowhere -- that is the model making one up.
+    def _digits(value: str) -> str:
+        return re.sub(r"\D", "", value)
+
+    known_digits = {
+        _digits(ticket.order_ref or ""),
+        _digits(str(order_status.get("order_ref") or "")),
+    }
+    # Anything the customer themselves cited.
+    known_digits |= {_digits(ref) for ref in _ORDER_REF_RE.findall(ticket.text or "")}
+    known_digits -= {""}
+
     for found in _ORDER_REF_RE.findall(body):
-        normalised = re.sub(r"[-\s]", "", found).lower()
-        if not any(re.sub(r"[-\s]", "", k) == normalised for k in known_refs):
+        if _digits(found) not in known_digits:
             violations.append(f"order reference not in the evidence: {found!r}")
             break
 
@@ -238,6 +255,22 @@ def validate_draft(
         known_amounts |= {f"{ticket.order_value:.2f}", f"{ticket.order_value:.0f}"}
     for clause in policy.get("results", []):
         known_amounts |= set(re.findall(r"\d[\d,]*(?:\.\d{1,2})?", clause.get("text", "")))
+
+    # The customer's own figures are evidence too.
+    #
+    # Found by running this on real complaints. Someone wrote "you billed me
+    # 189.34 USD and the checkout said 253 dollars"; the order value is 253,
+    # the model quoted 189.34 back, and this check called it invented. For a
+    # billing dispute, repeating the figure the customer gave you is the
+    # entire job -- there is no way to discuss the charge without naming it.
+    #
+    # This was the third check to make the same mistake, after order
+    # references and carriers: treating only the system's data as evidence
+    # and the customer's message as something to be answered rather than
+    # quoted. What must still be caught is a figure that appears in neither.
+    known_amounts |= set(
+        re.findall(r"\d[\d,]*(?:\.\d{1,2})?", ticket.text or "")
+    )
 
     for money in _MONEY_RE.findall(body):
         digits = re.sub(r"[^\d.]", "", money).rstrip(".")
@@ -280,9 +313,17 @@ def validate_draft(
                     break
 
     # -- invented carrier ---------------------------------------------------- #
+    #
+    # Matched on word boundaries. This was a plain substring test, and "ups"
+    # is inside "upset" -- so "I can understand why you're upset", which is
+    # about as ordinary as a support sentence gets, was rejected as naming the
+    # carrier UPS. It accounted for every carrier rejection in a 60-complaint
+    # run, and each one threw away a good draft for a template.
     known_carrier = str(order_status.get("carrier") or "").lower()
     for carrier in _CARRIERS:
-        if carrier in lowered and carrier != known_carrier:
+        if carrier == known_carrier:
+            continue
+        if re.search(rf"\b{re.escape(carrier)}\b", lowered):
             violations.append(f"names a carrier not in the evidence: {carrier}")
             break
 
@@ -633,7 +674,13 @@ def _evidence_block(
         lines += [
             "Order lookup: FOUND",
             f"  status: {order_status.get('status')}",
-            f"  carrier: {order_status.get('carrier')}",
+            # The instruction sits next to the value, not paragraphs away in
+            # the guardrails. In a 40-complaint run the model wrote "UPS"
+            # three times -- twice on orders where this line said DPD and
+            # USPS, so it was contradicting evidence it had been handed
+            # rather than filling a gap.
+            f"  carrier: {order_status.get('carrier')}  "
+            f"(this is the only carrier you may name; never any other)",
             f"  estimated delivery: {order_status.get('estimated_delivery')}",
             f"  days past promised date: {order_status.get('days_since_promised')}",
         ]
@@ -644,8 +691,9 @@ def _evidence_block(
             lines.append(f"  delivery proof on file: {order_status.get('delivery_proof')}")
     else:
         lines.append(
-            "Order lookup: NOT FOUND — you have no delivery status, no carrier, "
-            "no dates. Do not state any."
+            "Order lookup: NOT FOUND — you have no delivery status, no carrier "
+            "and no dates. Name no carrier at all: we do not know who is "
+            "carrying it. Do not state any date."
         )
 
     if policy.get("results"):
