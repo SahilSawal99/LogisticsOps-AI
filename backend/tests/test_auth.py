@@ -177,7 +177,7 @@ def test_the_app_refuses_to_start_unauthenticated_outside_development(monkeypatc
     db.reset_for_tests()
     import app.main as main
 
-    with pytest.raises(RuntimeError, match="API_KEYS is empty"):
+    with pytest.raises(RuntimeError, match="API_KEYS and OPERATOR_KEY are both empty"):
         with TestClient(main.app):
             pass
     db.reset_for_tests()

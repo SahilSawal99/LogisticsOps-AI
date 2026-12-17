@@ -199,6 +199,20 @@ class Settings(BaseSettings):
     # return customer data and can approve a refund.
     api_keys: str = ""
 
+    # One operator key given as the secret itself rather than its digest, for
+    # hosting platforms that generate secrets: render.yaml declares it with
+    # `generateValue: true`, so Render creates a strong random value and the
+    # service starts with authentication on without anyone typing anything.
+    # It is hashed at startup and from then on behaves exactly like an
+    # API_KEYS entry, as an admin called "platform.operator". Read it from the
+    # platform's dashboard to sign in to the console. Never logged.
+    #
+    # Why it exists: on the first Render deploy, API_KEYS was left empty and
+    # the service refused to start -- correctly -- and the dashboard field
+    # proved hard to set. A generated key removes the manual step without
+    # removing the requirement.
+    operator_key: str = ""
+
     # --- LOG-001 thresholds -------------------------------------------------
     # The ticket's defaults, as configuration rather than constants. Currency
     # is named explicitly: the generated export is in USD and stays that way,
@@ -343,6 +357,15 @@ class Settings(BaseSettings):
                 f"{', '.join(self.CUSTOMER_AUTH_MODES)}; got {self.customer_auth!r}."
             )
 
+        # A generated key is ~44 characters of random base64. Anything short is
+        # someone typing a password into the field, which this is not.
+        if self.operator_key.strip() and len(self.operator_key.strip()) < 32:
+            problems.append(
+                "OPERATOR_KEY is shorter than 32 characters. Let the platform "
+                "generate it (render.yaml: generateValue: true), or use "
+                "`python -m scripts.mint_api_key` and API_KEYS instead."
+            )
+
         if self.is_production:
             # Demo customer auth accepts a declared email as proof of identity.
             # In production that is an open door to every order in the system.
@@ -360,7 +383,9 @@ class Settings(BaseSettings):
                 )
             if not self.auth_configured:
                 problems.append(
-                    "API_KEYS is empty with APP_MODE=production. Mint a key with "
+                    "API_KEYS and OPERATOR_KEY are both empty with "
+                    "APP_MODE=production. On Render, render.yaml generates "
+                    "OPERATOR_KEY; elsewhere, mint a key with "
                     "`python -m scripts.mint_api_key <name> <role>` and set API_KEYS."
                 )
 
@@ -383,13 +408,18 @@ class Settings(BaseSettings):
     def api_key_principals(self) -> dict:
         """{sha256 digest: Principal}. Parsed on each access, then cached by
         lru_cache on get_settings, so a malformed entry fails loudly at startup."""
-        from .auth import parse_api_keys
+        from .auth import Principal, Role, hash_key, parse_api_keys
 
-        return parse_api_keys(self.api_keys)
+        principals = parse_api_keys(self.api_keys)
+        if self.operator_key.strip():
+            principals[hash_key(self.operator_key)] = Principal(
+                name="platform.operator", role=Role.ADMIN
+            )
+        return principals
 
     @property
     def auth_configured(self) -> bool:
-        return bool(self.api_keys.strip())
+        return bool(self.api_keys.strip()) or bool(self.operator_key.strip())
 
     @property
     def fallback_model_list(self) -> list[str]:
